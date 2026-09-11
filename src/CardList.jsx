@@ -266,7 +266,7 @@ function CardList({ updateListSignal, presetFilters }) {
                     </thead>
                     <tbody>
                         {tableData.map(item => (
-                            <tr key={item._id}>
+                            <tr key={item._id} className={"publish" + item.publishStatus.charAt(0).toUpperCase() + item.publishStatus.slice(1)}>
                                 <td>
                                     <img src={item.cover} width={100} alt="Card Cover Image" onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
                                 </td>
