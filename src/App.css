@@ -1,3 +1,11 @@
+body {
+    --publish-border-width: 2px;
+    --publish-upcoming-border-color: slategray;
+    --publish-ongoing-border-color: dodgerblue;
+    --publish-done-border-color: limegreen;
+    --publish-abandoned-border-color: crimson;
+}
+
 #root {
     margin: 0 auto;
     text-align: center;
@@ -60,6 +68,8 @@ nav .right {
 .flag {
     border-radius: 5px;
     margin: 2px;
+    height: 40px !important;
+    width: auto !important;
 }
 
 .stream {
@@ -148,4 +158,21 @@ nav .right {
 
 .cover-list>li>span>span::after {
     content: var(--cards-right-icon);
+}
+
+.publishUpcoming {
+    border: var(--publish-border-width) solid;
+    border-color: var(--publish-upcoming-border-color) !important;
+}
+.publishOngoing {
+    border: var(--publish-border-width) solid;
+    border-color: var(--publish-ongoing-border-color) !important;
+}
+.publishDone {
+    border: var(--publish-border-width) solid;
+    border-color: var(--publish-done-border-color) !important;
+}
+.publishAbandoned {
+    border: var(--publish-border-width) solid;
+    border-color: var(--publish-abandoned-border-color) !important;
 }

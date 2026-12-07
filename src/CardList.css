@@ -19,11 +19,6 @@ body {
     --cards-border-color: var(--tab-outline-color);
     --cards-border-radius: 10px;
 
-    --cards-publish-upcoming-border-color: slategray;
-    --cards-publish-ongoing-border-color: dodgerblue;
-    --cards-publish-done-border-color: limegreen;
-    --cards-publish-abandoned-border-color: crimson;
-
     --cards-title-link-rows-before-clip: 2;
     --cards-title-link-font-color: var(--link-color);
     --cards-title-link-font-size: 15px;
@@ -188,19 +183,6 @@ body {
     margin: 0;
 
     transition: all var(--cards-hover-animation-time) linear;
-}
-
-.cards table.card-list>tbody>tr.publishUpcoming {
-    border-color: var(--cards-publish-upcoming-border-color);
-}
-.cards table.card-list>tbody>tr.publishOngoing {
-    border-color: var(--cards-publish-ongoing-border-color);
-}
-.cards table.card-list>tbody>tr.publishDone {
-    border-color: var(--cards-publish-done-border-color);
-}
-.cards table.card-list>tbody>tr.publishAbandoned {
-    border-color: var(--cards-publish-abandoned-border-color);
 }
 
 .cards table.card-list>tbody>tr:hover {

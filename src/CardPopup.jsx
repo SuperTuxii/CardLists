@@ -3,7 +3,13 @@ import {Link, useNavigate, useParams} from "react-router";
 import './Popup.css';
 import {websocketPromiseToast, websocketToastIfError, websocketUpdateCallback} from "./ToastUtils.js";
 import {WebsocketContext} from "./WebsocketContext.jsx";
-import {FALLBACK_COVER_SRC} from "./constants.js";
+import {
+    FALLBACK_COVER_SRC,
+    getLanguageImage,
+    getLanguageName,
+    getOwnedFilmUrl,
+    getPublishStatusClass
+} from "./utils.js";
 
 
 function CardPopup() {
@@ -105,7 +111,7 @@ function CardPopup() {
                           <label>Owning</label>
                           <label>{item.ownStatus ?
                               item.filmId >= 0 ?
-                              <Link to={`http://192.168.2.1/filme/filme.php?operation=view&pk0=${item.filmId}`} target={"_blank"}>{`${item.filmId} (${item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)})`}</Link>
+                              <Link to={getOwnedFilmUrl(item.filmId)} target={"_blank"}>{`${item.filmId} (${item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)})`}</Link>
                                   : <>{item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)}</> :
                               ""
                           }</label>
@@ -150,7 +156,7 @@ function CardPopup() {
                               <label>Languages</label>
                               <div>
                                   {
-                                      item.languages.map((item, index) => <img className={"flag"} key={index} src={item.image} alt={`Language ${item.name} Image`} />)
+                                      item.languages.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
                                   }
                               </div>
                           </div>
@@ -161,7 +167,7 @@ function CardPopup() {
                               <label>Dub Languages</label>
                               <div>
                                   {
-                                      item.dubLanguages.map((item, index) => <img className={"flag"} key={index} src={item.image} alt={`Language ${item.name} Image`} />)
+                                      item.dubLanguages.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
                                   }
                               </div>
                           </div>
@@ -172,7 +178,7 @@ function CardPopup() {
                               <label>Sub Languages</label>
                               <div>
                                   {
-                                      item.subLanguages.map((item, index) => <img className={"flag"} key={index} src={item.image} alt={`Language ${item.name} Image`} />)
+                                      item.subLanguages.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
                                   }
                               </div>
                           </div>

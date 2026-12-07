@@ -3,7 +3,7 @@ import './Popup.css';
 import {useContext, useEffect, useState} from "react";
 import {websocketFinishToast, websocketToastIfError} from "./ToastUtils.js";
 import {WebsocketContext} from "./WebsocketContext.jsx";
-import {FALLBACK_COVER_SRC} from "./constants.js";
+import {FALLBACK_COVER_SRC} from "./utils.js";
 
 function EditPopup() {
     const { id } = useParams();

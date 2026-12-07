@@ -2,7 +2,7 @@ import {Link} from "react-router";
 import {useContext, useEffect, useState} from "react";
 import {websocketToastIfError} from "./ToastUtils.js";
 import {WebsocketContext} from "./WebsocketContext.jsx";
-import {FALLBACK_COVER_SRC} from "./constants.js";
+import {FALLBACK_COVER_SRC, getPublishStatusClass, getLanguageImage, getLanguageName} from "./utils.js";
 
 
 function UpdatesPopup() {
@@ -168,7 +168,7 @@ function UpdatesPopup() {
                                                     <h4>Added</h4>
                                                     <div>
                                                         {
-                                                            differences[type].add.map((item, index) => <img className={"flag"} key={index} src={item.image} alt={`Language ${item.name} Image`} />)
+                                                            differences[type].add.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
                                                         }
                                                     </div>
                                                 </>) : <></>
@@ -179,7 +179,7 @@ function UpdatesPopup() {
                                                     <h4>Removed</h4>
                                                     <div>
                                                         {
-                                                            differences[type].remove.map((item, index) => <img className={"flag"} key={index} src={item.image} alt={`Language ${item.name} Image`} />)
+                                                            differences[type].remove.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
                                                         }
                                                     </div>
                                                 </>) : <></>

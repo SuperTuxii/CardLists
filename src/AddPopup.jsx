@@ -3,7 +3,7 @@ import {Link, useParams} from "react-router";
 import './Popup.css';
 import {websocketFinishToast, websocketToastIfError} from "./ToastUtils.js";
 import {WebsocketContext} from "./WebsocketContext.jsx";
-import {FALLBACK_COVER_SRC} from "./constants.js";
+import {FALLBACK_COVER_SRC} from "./utils.js";
 
 function AddPopup() {
     const { id } = useParams();

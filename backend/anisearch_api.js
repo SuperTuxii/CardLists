@@ -296,8 +296,7 @@ export async function getAnimeData(url, userData = {}) {
         let titleDiv = langInfo.querySelector("div.title");
         if (!titleDiv)
             continue;
-        let flagImage = langInfo.querySelector("img.flag");
-        let language = flagImage.getAttribute("title");
+        let languageCode = titleDiv.getAttribute("lang");
         let statusDiv = langInfo.querySelector("div.status");
         let dubbed = statusDiv.querySelector("a.dubbed");
         let status = statusDiv.childNodes[1].textContent.trim();
@@ -307,14 +306,14 @@ export async function getAnimeData(url, userData = {}) {
             status = "?";
             console.warn(`Unknown Publish Status: ${status} (${url})`);
         }
+        let languageData = {
+            code: languageCode,
+            status: status
+        }
         let titleTag = titleDiv.querySelector("strong.f16");
         if (titleTag) {
             properties.aliases.push(titleTag.textContent);
-        }
-        let languageData = {
-            name: language,
-            image: flagImage.getAttribute("src"),
-            status: status
+            languageData.title = titleTag.textContent;
         }
         properties.languages.push(languageData);
         if (dubbed) {

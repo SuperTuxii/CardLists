@@ -3,7 +3,13 @@ import {Link} from "react-router";
 import './CardList.css';
 import {websocketPromiseToast, websocketToastIfError, websocketUpdateCallback} from "./ToastUtils.js";
 import {WebsocketContext} from "./WebsocketContext.jsx";
-import {FALLBACK_COVER_SRC} from "./constants.js";
+import {
+    FALLBACK_COVER_SRC,
+    getLanguageImage,
+    getLanguageName,
+    getOwnedFilmUrl,
+    getPublishStatusClass
+} from "./utils.js";
 
 const propertySpecifierRegex = /(?:^| )(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|pinned)=("[^"]*"|[^" ]*)(?:$|(?: (?!(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|pinned)=("[^"]*"|[^" ]*)))?)/g;
 const propertyMap = {
@@ -59,6 +65,8 @@ function CardList({ updateListSignal, presetFilters }) {
                                 if ("name" in data[property][0] && !data[property].some(o => specifier.test(o.name)))
                                     return false;
                                 else if ("link" in data[property][0] && !data[property].some(o => specifier.test(o.link)))
+                                    return false;
+                                else if ("code" in data[property][0] && !data[property].some(o => specifier.test(getLanguageName(o.code))))
                                     return false;
                             }
                         } else if (!specifier.test(data[property])) {
@@ -124,7 +132,15 @@ function CardList({ updateListSignal, presetFilters }) {
         getDbAPI({
             filter: {},
             sort: { name: 1 }
-        }).then(setFullTableData);
+        }).then((tableData) => {
+            for (let data of tableData) {
+                for (const language of data.languages) {
+                    if (!language.code)
+                        console.log(data);
+                }
+            }
+            setFullTableData(tableData);
+        });
 
         function handleClickOutside(event) {
             let element = document.querySelector(".dropdown>.dropdown-content[style*='display: grid']");
@@ -266,7 +282,7 @@ function CardList({ updateListSignal, presetFilters }) {
                     </thead>
                     <tbody>
                         {tableData.map(item => (
-                            <tr key={item._id} className={"publish" + item.publishStatus.charAt(0).toUpperCase() + item.publishStatus.slice(1)}>
+                            <tr key={item._id} className={getPublishStatusClass(item.publishStatus)}>
                                 <td>
                                     <img src={item.cover} width={100} alt="Card Cover Image" onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
                                 </td>
@@ -334,7 +350,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                         <span>
                                             <span className='cards-icon'>Owning</span>
                                             {item.filmId >= 0 ?
-                                                <Link to={`http://192.168.2.1/filme/filme.php?operation=view&pk0=${item.filmId}`} target={"_blank"}>{`${item.filmId} (${item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)})`}</Link>
+                                                <Link to={getOwnedFilmUrl(item.filmId)} target={"_blank"}>{`${item.filmId} (${item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)})`}</Link>
                                                 : <>{item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)}</>
                                             }
                                         </span>
@@ -368,7 +384,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span className={"language-images"}>
                                             <span className='cards-icon'>Languages</span>
-                                            {item.languages.map((language, index) => <img className={"flag"} key={index} src={language.image} alt={`Language ${language.name} Image`} />)}
+                                            {item.languages.map((lang, index) => <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(lang.code)} alt={`Language ${getLanguageName(lang.code)} Image`} />)}
                                         </span>
                                     </td> : <></>
                                 }
@@ -376,7 +392,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span className={"language-images"}>
                                             <span className='cards-icon'>Sub Languages</span>
-                                            {item.subLanguages.map((language, index) => <img className={"flag"} key={index} src={language.image} alt={`Language ${language.name} Image`} />)}
+                                            {item.subLanguages.map((lang, index) => <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(lang.code)} alt={`Language ${getLanguageName(lang.code)} Image`} />)}
                                         </span>
                                     </td> : <></>
                                 }
@@ -384,7 +400,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span className={"language-images"}>
                                             <span className='cards-icon'>Dub Languages</span>
-                                            {item.dubLanguages.map((language, index) => <img className={"flag"} key={index} src={language.image} alt={`Language ${language.name} Image`} />)}
+                                            {item.dubLanguages.map((lang, index) => <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(lang.code)} alt={`Language ${getLanguageName(lang.code)} Image`} />)}
                                         </span>
                                     </td> : <></>
                                 }
