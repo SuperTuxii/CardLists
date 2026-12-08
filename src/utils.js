@@ -11,6 +11,7 @@ export function getLanguageName(code, displayLocale = 'en') {
 }
 
 export function getLanguageImage(code) {
+    if (code === "zh") code = "cn";
     return `https://cdn.anisearch.com/media/country/1x1/${code.toLowerCase()}.svg`
     // return `https://cdn.anisearch.com/media/country/${code.toLowerCase()}.webp`
 }
