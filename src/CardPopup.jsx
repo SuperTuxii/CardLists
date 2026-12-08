@@ -120,31 +120,43 @@ function CardPopup() {
                           <label>Published</label>
                           <label>{item.started} - {item.finished}</label>
                       </div>
-                      <div className="row">
-                          <label>Genres</label>
-                          <label>{(item.genres ?? []).join(", ")}</label>
-                      </div>
-                      <div className="row">
-                          <label>Tags</label>
-                          <label>{(item.tags ?? []).join(", ")}</label>
-                      </div>
-                      <div className="row">
-                          <label>Studio</label>
-                          <ul>
-                              {
-                                  (item.studio ?? []).map((item, index) => <li key={index}>{item}</li>)
-                              }
-                          </ul>
-                      </div>
-                      <div className="row">
-                          <label>Staff</label>
-                          <ul>
-                              {
-                                  (item.staff ?? []).map((item, index) => <li key={index}>{item}</li>)
-                              }
-                          </ul>
-                      </div>
-                      {item.broadcast !== "-" ?
+                      {item.genres && item.genres[0] !== "?" ?
+                          <div className="row">
+                              <label>Genres</label>
+                              <label>{item.genres.join(", ")}</label>
+                          </div>
+                          : <></>
+                      }
+                      {item.tags && item.tags[0] !== "?" ?
+                          <div className="row">
+                              <label>Tags</label>
+                              <label>{item.tags.join(", ")}</label>
+                          </div>
+                          : <></>
+                      }
+                      {item.studio && item.studio[0] !== "?" ?
+                          <div className="row">
+                              <label>Studio</label>
+                              <ul>
+                                  {
+                                      item.studio.map((item, index) => <li key={index}>{item}</li>)
+                                  }
+                              </ul>
+                          </div>
+                          : <></>
+                      }
+                      {item.staff && item.staff[0] !== "?" ?
+                          <div className="row">
+                              <label>Staff</label>
+                              <ul>
+                                  {
+                                      item.staff.map((item, index) => <li key={index}>{item}</li>)
+                                  }
+                              </ul>
+                          </div>
+                          : <></>
+                      }
+                      {item.broadcast ?
                           <div className="row">
                               <label>Broadcast</label>
                               <label>{item.broadcast}</label>
