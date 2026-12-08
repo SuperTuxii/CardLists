@@ -40,6 +40,178 @@ let cache = {};
 let cacheTime = {};
 let requestCounter = {earliestTime: 0, latestTime: 0, amount: 0};
 
+const boolSchema = { "bsonType": "bool" };
+const intSchema = { "bsonType": "int" };
+const doubleSchema = { "bsonType": "number" };
+const stringSchema = { "bsonType": "string" };
+const numberStringSchema = {
+    "bsonType": "string",
+    "pattern": "^\\d+$"
+}
+const urlSchema = {
+    "bsonType": "string",
+    "pattern": strictUrlRegex.source
+}
+const dateSchema = {
+    "bsonType": "string",
+    "pattern": "^(?:\\d{2}\\.\\d{2}\\.\\d{4}|\\?)$",
+}
+const stringArraySchema = {
+    "bsonType": "array",
+    "items": stringSchema
+};
+const statusSchema = {
+    "bsonType": "string",
+    "enum": [ "ongoing", "queue", "done", "abandoned" ]
+}
+const publishStatusSchema = {
+    "bsonType": "string",
+    "enum": Object.values(publishStatusValues)
+}
+const languageSchema = {
+    "bsonType": "array",
+    "items": {
+        "bsonType": "object",
+        "required": [ "code", "status" ],
+        "properties": {
+            "code": stringSchema,
+            "status": publishStatusSchema,
+            "title": stringSchema
+        }
+    }
+};
+const streamsSchema = {
+    "bsonType": "array",
+    "items": {
+        "bsonType": "object",
+        "required": [ "cover", "link" ],
+        "properties": {
+            "cover": stringSchema,
+            "link": stringSchema
+        }
+    }
+};
+const coverSchema = {
+    "bsonType": "string",
+    "pattern": "^https:\\/\\/cdn.anisearch.com\\/images\\/anime\\/cover\\/\\d+\\/\\d+_600\\.webp$"
+};
+const relationTypeSchema = {
+    "bsonType": "string",
+    "enum": [
+        "Prequel",
+        "Sequel",
+        "Summary",
+        "?",
+        "Side Story",
+        "Crossover",
+        "Character",
+        "Main Story",
+        "Shared Universe",
+        "Other",
+    ]
+};
+const relationsSchema = {
+    "bsonType": "array",
+    "items": {
+        "bsonType": "object",
+        "required": [ "id", "name", "cover", "type" ],
+        "properties": {
+            "id": numberStringSchema,
+            "name": stringSchema,
+            "cover": coverSchema,
+            "type": relationTypeSchema
+        }
+    }
+};
+const allRelationsSchema = {
+    "bsonType": "array",
+    "items": {
+        "bsonType": "object",
+        "required": [ "id", "name", "cover" ],
+        "properties": {
+            "id": numberStringSchema,
+            "name": stringSchema,
+            "cover": coverSchema
+        }
+    }
+};
+const ownStatusSchema = {
+    "bsonType": "string",
+    "enum": [ "unknown", "planned", "ongoing", "owned" ]
+};
+export const animeDataSchema = {
+    "bsonType": "object",
+    "required": [
+        "_id",
+        "url",
+        "name",
+        "aliases",
+        "timePerUnit",
+        "totalTime",
+        "started",
+        "finished",
+        "genres",
+        "tags",
+        "studio",
+        "staff",
+        "volumeEstimated",
+        "volume",
+        "units",
+        "publishStatus",
+        "languages",
+        "subLanguages",
+        "dubLanguages",
+        "streams",
+        "cover",
+        "relations",
+        "allRelations",
+        "lastUpdated",
+        "series",
+        "seriesPart",
+        "season",
+        "status",
+        "timestamp",
+        "ownStatus",
+        "filmId",
+        "pinned",
+    ],
+    "properties": {
+        "_id": numberStringSchema,
+        "url": urlSchema,
+        "name": stringSchema,
+        "aliases": stringArraySchema,
+        "timePerUnit": stringSchema,
+        "totalTime": stringSchema,
+        "started": dateSchema,
+        "finished": dateSchema,
+        "genres": stringArraySchema,
+        "tags": stringArraySchema,
+        "studio": stringArraySchema,
+        "staff": stringArraySchema,
+        "volumeEstimated": boolSchema,
+        "volume": intSchema,
+        "units": stringSchema,
+        "publishStatus": publishStatusSchema,
+        "broadcast": stringSchema,
+        "languages": languageSchema,
+        "subLanguages": languageSchema,
+        "dubLanguages": languageSchema,
+        "streams": streamsSchema,
+        "cover": coverSchema,
+        "relations": relationsSchema,
+        "allRelations": allRelationsSchema,
+        "lastUpdated": doubleSchema,
+        "series": stringSchema,
+        "seriesPart": intSchema,
+        "season": doubleSchema,
+        "status": statusSchema,
+        "timestamp": intSchema,
+        "ownStatus": ownStatusSchema,
+        "filmId": intSchema,
+        "pinned": boolSchema,
+    }
+};
+
 function isRequestable() {
     const currentTime = Date.now();
     if ((currentTime - requestCounter.earliestTime) > 60000) {
@@ -147,6 +319,14 @@ export async function getAnimeData(url, userData = {}) {
         let cacheProperties = cache[id];
         if (!Array.isArray(cacheProperties.name))
             delete userData.name;
+        if ("timestamp" in userData && typeof userData.timestamp === "string")
+            userData.timestamp = parseInt(userData.timestamp);
+        if ("seriesPart" in userData && typeof userData.seriesPart === "string")
+            userData.seriesPart = parseInt(userData.seriesPart);
+        if ("season" in userData && typeof userData.season === "string")
+            userData.season = Number(userData.season);
+        if ("filmId" in userData && typeof userData.filmId === "string")
+            userData.filmId = parseInt(userData.filmId);
         for (const [key, value] of Object.entries(userData)) {
             cacheProperties[key] = value;
         }
@@ -285,8 +465,6 @@ export async function getAnimeData(url, userData = {}) {
     let broadcastDiv = informationList.children[0].querySelector("div.broadcast");
     if (broadcastDiv) {
         properties.broadcast = broadcastDiv.childNodes[1].textContent;
-    } else {
-        properties.broadcast = "-";
     }
     // aliases & langInfo (languages, dubLanguages, subLanguages)
     properties.languages = [];
@@ -334,12 +512,6 @@ export async function getAnimeData(url, userData = {}) {
     }
     // cover
     properties.cover = "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(properties._id / 1000) + "/" + properties._id + "_600.webp"
-    // if ("image" in scriptJson) {
-    //     properties.cover = scriptJson.image;
-    // } else {
-    //     console.warn(`Cover url not found in script json data. Using image src attribute (${url})`);
-    //     properties.cover = document.querySelector("img#details-cover").getAttribute("src");
-    // }
     // relations, allRelations
     Object.assign(properties, await getRelations(url));
     // lastUpdated
@@ -351,6 +523,14 @@ export async function getAnimeData(url, userData = {}) {
     // userData (name, series, seriesPart, season, status & timestamp, ownStatus & filmId)
     if (!Array.isArray(properties.name))
         delete userData.name;
+    if ("timestamp" in userData && typeof userData.timestamp === "string")
+        userData.timestamp = parseInt(userData.timestamp);
+    if ("seriesPart" in userData && typeof userData.seriesPart === "string")
+        userData.seriesPart = parseInt(userData.seriesPart);
+    if ("season" in userData && typeof userData.season === "string")
+        userData.season = Number(userData.season);
+    if ("filmId" in userData && typeof userData.filmId === "string")
+        userData.filmId = parseInt(userData.filmId);
     for (const [key, value] of Object.entries(userData)) {
         properties[key] = value;
     }

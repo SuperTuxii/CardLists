@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const { MongoClient } = require("mongodb");
-const {getAnisearchURL, getIdFromURL, updateAnimeData, isUserDataValid, getAnimeData, doSearch} = require("./anisearch_api");
+const {getAnisearchURL, getIdFromURL, updateAnimeData, isUserDataValid, getAnimeData, doSearch, animeDataSchema} = require("./anisearch_api");
 const _ = require('lodash');
 const { setTimeout } = require("node:timers/promises");
 const { createServer } = require("http");
@@ -14,11 +14,28 @@ const corsOptions = {
 };
 const mongoUrl = "mongodb://localhost:27017";
 const mongoClient = new MongoClient(mongoUrl);
-try {
-    const collection = mongoClient.db("cards_lists").collection("anime");
-    collection.createIndex({ name: "text" })
-} catch (e) {
-    console.error(`Failed to configure anime collection: ${e.stack}`);
+configureCollections("anime");
+async function configureCollections(name) {
+    try {
+        const db = mongoClient.db("cards_lists");
+        let collections = await db.listCollections({ name: name }, { nameOnly: true }).toArray();
+        if (collections.length === 0) {
+            await db.createCollection(name, {
+                validator: {"$jsonSchema": animeDataSchema},
+                validationLevel: "strict",
+                validationAction: "error"
+            });
+        } else {
+            await db.command({
+                collMod: name,
+                validator: {"$jsonSchema": animeDataSchema},
+                validationLevel: "strict",
+                validationAction: "error"
+            });
+        }
+    } catch (e) {
+        console.error(`Failed to configure anime collection: ${e.stack}`);
+    }
 }
 
 app.use(cors(corsOptions));
@@ -260,11 +277,21 @@ async function updateHistory(params) {
 
 async function edit(params) {
     if ("id" in params && "data" in params && isUserDataValid(params.data)) {
+        const userData = params.data;
         try {
+            if ("timestamp" in userData && typeof userData.timestamp === "string")
+                userData.timestamp = parseInt(userData.timestamp);
+            if ("seriesPart" in userData && typeof userData.seriesPart === "string")
+                userData.seriesPart = parseInt(userData.seriesPart);
+            if ("season" in userData && typeof userData.season === "string")
+                userData.season = Number(userData.season);
+            if ("filmId" in userData && typeof userData.filmId === "string")
+                userData.filmId = parseInt(userData.filmId);
+
             const collection = mongoClient.db("cards_lists").collection("anime");
-            const result = await collection.updateOne({ _id: params.id }, { $set: params.data}, { upsert: false });
+            const result = await collection.updateOne({ _id: params.id }, { $set: userData }, { upsert: false });
             if (result.acknowledged) {
-                wsServer.emit("refresh", [Object.assign({_id: params.id}, params.data)]);
+                wsServer.emit("refresh", [Object.assign({_id: params.id}, userData)]);
                 return "Changes were successfully saved";
             } else {
                 throw "Update was not acknowledged";
