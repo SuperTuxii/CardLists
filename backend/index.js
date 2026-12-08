@@ -34,7 +34,7 @@ async function configureCollections(name) {
             });
         }
     } catch (e) {
-        console.error(`Failed to configure anime collection: ${e.stack}`);
+        console.error(`Failed to configure anime collection: ${e.stack ?? e}`);
     }
 }
 
@@ -91,7 +91,7 @@ async function get(params) {
         } catch (e) {
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
-            console.error(`Error occurred while trying to get anime data from url: ${e.stack}`);
+            console.error(`Error occurred while trying to get anime data from url: ${e.stack ?? e}`);
             throw { status: 500, message: `Error occurred while trying to get anime data from url: ${e}` };
         }
     } else if ("filter" in params) {
@@ -127,7 +127,7 @@ async function get(params) {
             }
             return result;
         } catch (e) {
-            console.error(`Error occurred while trying to get anime data from database: ${e.stack}`);
+            console.error(`Error occurred while trying to get anime data from database: ${e.stack ?? e}`);
             throw { status: 500, message: `Error occurred while trying to get anime data from database: ${e}` };
         }
     } else {
@@ -141,7 +141,7 @@ async function has(params) {
             const collection = mongoClient.db("cards_lists").collection("anime");
             return await collection.findOne({_id: getIdFromURL(params.url)}) !== null;
         } catch (e) {
-            console.error(`Error occurred while checking if anime data exists for url: ${e.stack}`);
+            console.error(`Error occurred while checking if anime data exists for url: ${e.stack ?? e}`);
             throw { status: 500, message: `Error occurred while checking if anime data exists for url: ${e}` };
         }
     } else {
@@ -209,7 +209,7 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
                     newData = await updateAnimeData(data);
                 } catch (e) {
                     if (typeof e !== "string" || !e.startsWith("Too Many Requests"))
-                        throw e;
+                        console.error(`Error while updating "${data.name}": ${e.stack ?? e}`)
                     if (waitCallback)
                         waitCallback(e, `${updates.number}/${count}`);
                     await setTimeout(15000);
@@ -248,7 +248,7 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
             });
         return message;
     } catch (e) {
-        console.error(`Error occurred while trying to update anime data: ${e.stack}`);
+        console.error(`Error occurred while trying to update anime data: ${e.stack ?? e}`);
         throw { status: 500, message: `Error occurred while trying to update anime data: ${e}` };
     } finally {
         updating = false;
@@ -297,7 +297,7 @@ async function edit(params) {
                 throw "Update was not acknowledged";
             }
         } catch (e) {
-            console.error(`Error occurred while trying to edit anime ${params.id}: ${e.stack}`);
+            console.error(`Error occurred while trying to edit anime ${params.id}: ${e.stack ?? e}`);
             throw { status: 500, message: `Error occurred while trying to edit anime ${params.id}: ${e}` };
         }
     } else {
@@ -325,7 +325,7 @@ async function add(params) {
                 throw e;
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
-            console.error(`Error occurred while trying to add anime ${params.url}: ${e.stack}`);
+            console.error(`Error occurred while trying to add anime ${params.url}: ${e.stack ?? e}`);
             throw { status: 500, message: `Error occurred while trying to add anime ${params.url}: ${e}` };
         }
     } else {
@@ -343,7 +343,7 @@ async function search(params) {
                 throw e;
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
-            console.error(`Error occurred while trying to search for anime ${params.term}: ${e.stack}`);
+            console.error(`Error occurred while trying to search for anime ${params.term}: ${e.stack ?? e}`);
             throw { status: 500, message: `Error occurred while trying to search for anime ${params.term}: ${e}` };
         }
     } else {
