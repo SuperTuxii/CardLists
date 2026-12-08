@@ -375,14 +375,14 @@ export async function getRelations(url) {
         throw `Error while trying to get website: ${e}`;
     }
     let relations = [];
-    document.querySelectorAll("#relations_anime tbody tr th").forEach((titleElement) => {
+    document.querySelectorAll("#relations_anime li").forEach((titleElement) => {
         let element = titleElement.querySelector("a");
         let id = getIdFromURL("https://www.anisearch.com/" + element.getAttribute("href"))
         relations.push({
             id: id,
-            name: element.innerHTML,
+            name: element.querySelector("span.title").innerHTML,
             cover: "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(id / 1000) + "/" + id + "_600.webp",
-            type: titleElement.querySelector("span").innerHTML
+            type: titleElement.querySelector("div.header").innerHTML,
         });
     });
     let allRelations = [];
