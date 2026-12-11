@@ -45,6 +45,8 @@ const httpServer = createServer(app);
 const wsServer = new Server(httpServer, {cors: corsOptions})
 
 async function get(params) {
+    if (params === null || typeof params !== 'object' || Array.isArray(params))
+        throw {status: 400, message: "Invalid get parameters"};
     if ("url" in params) {
         try {
             params.url = await getAnisearchURL(params.url);
@@ -136,6 +138,8 @@ async function get(params) {
 }
 
 async function has(params) {
+    if (params === null || typeof params !== 'object' || Array.isArray(params))
+        throw {status: 400, message: "Invalid has parameters"};
     if ("url" in params) {
         try {
             const collection = mongoClient.db("cards_lists").collection("anime");
@@ -181,6 +185,8 @@ function getChanges(object1, object2) {
 
 let updating = false;
 async function update(params, waitCallback = undefined, updateProgress = undefined) {
+    if (params === null || typeof params !== 'object' || Array.isArray(params))
+        throw {status: 400, message: "Invalid update parameters"};
     if (updating)
         throw { status: 503, message: "Update is already in process" };
     updating = true;
@@ -276,6 +282,8 @@ async function updateHistory(params) {
 }
 
 async function edit(params) {
+    if (params === null || typeof params !== 'object' || Array.isArray(params))
+        throw {status: 400, message: "Invalid edit parameters"};
     if ("id" in params && "data" in params && isUserDataValid(params.data)) {
         const userData = params.data;
         try {
@@ -306,6 +314,8 @@ async function edit(params) {
 }
 
 async function add(params) {
+    if (params === null || typeof params !== 'object' || Array.isArray(params))
+        throw {status: 400, message: "Invalid add parameters"};
     if ("url" in params && "data" in params) {
         try {
             const collection = mongoClient.db("cards_lists").collection("anime");
@@ -334,6 +344,8 @@ async function add(params) {
 }
 
 async function search(params) {
+    if (params === null || typeof params !== 'object' || Array.isArray(params))
+        throw {status: 400, message: "Invalid search parameters"};
     if ("term" in params) {
         const page = "page" in params ? params.page : 0;
         try {
