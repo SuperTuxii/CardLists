@@ -35,6 +35,7 @@ async function configureCollections(name) {
         }
     } catch (e) {
         console.error(`Failed to configure anime collection: ${e.stack ?? e}`);
+        if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
     }
 }
 
@@ -96,6 +97,7 @@ async function get(params) {
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
             console.error(`Error occurred while trying to get anime data from url: ${e.stack ?? e}`);
+            if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
             throw { status: 500, message: `Error occurred while trying to get anime data from url: ${e}` };
         }
     } else if ("filter" in params) {
@@ -134,6 +136,7 @@ async function get(params) {
             return result;
         } catch (e) {
             console.error(`Error occurred while trying to get anime data from database: ${e.stack ?? e}`);
+            if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
             throw { status: 500, message: `Error occurred while trying to get anime data from database: ${e}` };
         }
     } else {
@@ -150,6 +153,7 @@ async function has(params) {
             return await collection.findOne({_id: getIdFromURL(params.url)}) !== null;
         } catch (e) {
             console.error(`Error occurred while checking if anime data exists for url: ${e.stack ?? e}`);
+            if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
             throw { status: 500, message: `Error occurred while checking if anime data exists for url: ${e}` };
         }
     } else {
@@ -239,6 +243,7 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
                     }
                 } else {
                     updates.not_acknowledged++;
+                    console.error(`Update to ${newData.name} (${newData._id}) was not acknowledged`)
                 }
             } else {
                 await collection.updateOne({ _id: data._id }, { $set: {lastUpdated: newData.lastUpdated}}, { upsert: false });
@@ -259,6 +264,7 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
         return message;
     } catch (e) {
         console.error(`Error occurred while trying to update anime data: ${e.stack ?? e}`);
+        if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
         throw { status: 500, message: `Error occurred while trying to update anime data: ${e}` };
     } finally {
         updating = false;
@@ -281,6 +287,7 @@ async function updateHistory(params) {
         return await cursor.toArray();
     } catch (e) {
         console.error(`Error occurred while trying to get anime update history from database: ${e.stack}`);
+        if (e.errInfo) console.error(`Error info: ${e.errInfo}`);
         throw { status: 500, message: `Error occurred while trying to get anime update history from database: ${e}` };
     }
 }
@@ -310,6 +317,7 @@ async function edit(params) {
             }
         } catch (e) {
             console.error(`Error occurred while trying to edit anime ${params.id}: ${e.stack ?? e}`);
+            if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
             throw { status: 500, message: `Error occurred while trying to edit anime ${params.id}: ${e}` };
         }
     } else {
@@ -340,6 +348,7 @@ async function add(params) {
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
             console.error(`Error occurred while trying to add anime ${params.url}: ${e.stack ?? e}`);
+            if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
             throw { status: 500, message: `Error occurred while trying to add anime ${params.url}: ${e}` };
         }
     } else {
@@ -360,6 +369,7 @@ async function search(params) {
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
             console.error(`Error occurred while trying to search for anime ${params.term}: ${e.stack ?? e}`);
+            if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
             throw { status: 500, message: `Error occurred while trying to search for anime ${params.term}: ${e}` };
         }
     } else {
