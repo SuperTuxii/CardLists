@@ -3,6 +3,7 @@ import axios from "axios";
 
 axios.defaults.headers.common["User-Agent"] = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0";
 
+const httpUrlRegex = /^https?:\/\/[^\s<>"]*[^\s<>".,;:!?)]$/
 const generalUrlRegex = /^https:\/\/www\.anisearch\.[^/]+\/anime\/(\d+),?([^/]*)?$/
 const strictUrlRegex = /^https:\/\/www\.anisearch\.com\/anime\/(\d+),?([^/]*)?$/
 const unitsForTypes = {
@@ -43,6 +44,7 @@ let requestCounter = {earliestTime: 0, latestTime: 0, amount: 0};
 const boolSchema = { "bsonType": "bool" };
 const intSchema = { "bsonType": "int" };
 const doubleSchema = { "bsonType": "number" };
+const timeSchema = { "bsonType": "date" };
 const stringSchema = { "bsonType": "string" };
 const numberStringSchema = {
     "bsonType": "string",
@@ -52,9 +54,13 @@ const urlSchema = {
     "bsonType": "string",
     "pattern": strictUrlRegex.source
 }
+const httpUrlSchema = {
+    "bsonType": "string",
+    "pattern": httpUrlRegex.source
+}
 const dateSchema = {
     "bsonType": "string",
-    "pattern": "^(?:\\d{2}\\.\\d{2}\\.\\d{4}|\\?)$",
+    "pattern": "^(?:(?:\\d{2}\\.){0,2}\\d{4}|\\?)$",
 }
 const stringArraySchema = {
     "bsonType": "array",
@@ -69,72 +75,69 @@ const publishStatusSchema = {
     "enum": Object.values(publishStatusValues)
 }
 const languageSchema = {
-    "bsonType": "array",
-    "items": {
-        "bsonType": "object",
-        "required": [ "code", "status" ],
-        "properties": {
-            "code": stringSchema,
-            "status": publishStatusSchema,
-            "title": stringSchema
+    "bsonType": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+        "^[a-z]{2}$": {
+            "bsonType": "object",
+            "required": [ "status" ],
+            "additionalProperties": false,
+            "properties": {
+                "status": publishStatusSchema,
+                "title": stringSchema,
+            }
         }
-    }
-};
+    },
+}
 const streamsSchema = {
-    "bsonType": "array",
-    "items": {
-        "bsonType": "object",
-        "required": [ "cover", "link" ],
-        "properties": {
-            "cover": stringSchema,
-            "link": stringSchema
+    "bsonType": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+        [httpUrlRegex.source]: {
+            "bsonType": "object",
+            "required": [ "cover" ],
+            "additionalProperties": false,
+            "properties": {
+                "cover": httpUrlSchema
+            }
         }
     }
-};
+}
 const coverSchema = {
     "bsonType": "string",
     "pattern": "^https:\\/\\/cdn.anisearch.com\\/images\\/anime\\/cover\\/\\d+\\/\\d+_600\\.webp$"
 };
-const relationTypeSchema = {
-    "bsonType": "string",
-    "enum": [
-        "Prequel",
-        "Sequel",
-        "Summary",
-        "?",
-        "Side Story",
-        "Crossover",
-        "Character",
-        "Main Story",
-        "Shared Universe",
-        "Other",
-    ]
-};
 const relationsSchema = {
-    "bsonType": "array",
-    "items": {
-        "bsonType": "object",
-        "required": [ "id", "name", "cover", "type" ],
-        "properties": {
-            "id": numberStringSchema,
-            "name": stringSchema,
-            "cover": coverSchema,
-            "type": relationTypeSchema
+    "bsonType": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+        "^\\d+$": {
+            "bsonType": "object",
+            "required": [ "name", "cover", "type" ],
+            "additionalProperties": false,
+            "properties": {
+                "name": stringSchema,
+                "cover": coverSchema,
+                "type": stringSchema,
+            }
         }
     }
-};
+}
 const allRelationsSchema = {
-    "bsonType": "array",
-    "items": {
-        "bsonType": "object",
-        "required": [ "id", "name", "cover" ],
-        "properties": {
-            "id": numberStringSchema,
-            "name": stringSchema,
-            "cover": coverSchema
+    "bsonType": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+        "^\\d+$": {
+            "bsonType": "object",
+            "required": [ "name", "cover" ],
+            "additionalProperties": false,
+            "properties": {
+                "name": stringSchema,
+                "cover": coverSchema,
+            }
         }
     }
-};
+}
 const ownStatusSchema = {
     "bsonType": "string",
     "enum": [ "unknown", "planned", "ongoing", "owned" ]
@@ -175,6 +178,7 @@ export const animeDataSchema = {
         "filmId",
         "pinned",
     ],
+    "additionalProperties": false,
     "properties": {
         "_id": numberStringSchema,
         "url": urlSchema,
@@ -200,7 +204,7 @@ export const animeDataSchema = {
         "cover": coverSchema,
         "relations": relationsSchema,
         "allRelations": allRelationsSchema,
-        "lastUpdated": doubleSchema,
+        "lastUpdated": timeSchema,
         "series": stringSchema,
         "seriesPart": intSchema,
         "season": doubleSchema,
@@ -467,9 +471,9 @@ export async function getAnimeData(url, userData = {}) {
         properties.broadcast = broadcastDiv.childNodes[1].textContent;
     }
     // aliases & langInfo (languages, dubLanguages, subLanguages)
-    properties.languages = [];
-    properties.dubLanguages = [];
-    properties.subLanguages = [];
+    properties.languages = {};
+    properties.dubLanguages = {};
+    properties.subLanguages = {};
     for (const langInfo of informationList.children) {
         let titleDiv = langInfo.querySelector("div.title");
         if (!titleDiv)
@@ -484,38 +488,41 @@ export async function getAnimeData(url, userData = {}) {
             status = "?";
             console.warn(`Unknown Publish Status: ${status} (${url})`);
         }
-        let languageData = {
-            code: languageCode,
-            status: status
-        }
+        let languageData = { status: status }
         let titleTag = titleDiv.querySelector("strong.f16");
         if (titleTag) {
             properties.aliases.push(titleTag.textContent);
             languageData.title = titleTag.textContent;
         }
-        properties.languages.push(languageData);
+        properties.languages[languageCode] = languageData;
         if (dubbed) {
-            properties.dubLanguages.push(languageData);
+            properties.dubLanguages[languageCode] = languageData;
         } else if (langInfo !== informationList.children[0]) {
-            properties.subLanguages.push(languageData);
+            properties.subLanguages[languageCode] = languageData;
         }
     }
     properties.aliases = [...new Set(properties.aliases)];
     // streams
     let streamsList = document.querySelectorAll("section#streams ul>li>a");
-    properties.streams = [];
+    properties.streams = {};
     for (const streamElement of streamsList) {
-        properties.streams.push({
-            link: streamElement.getAttribute("href").replace(/tag=anisearch\.usa-20/, ""),
+        let streamUrl = streamElement.getAttribute("href")
+            .replace(/[?&]tag=anisearch\.usa-20/, "")
+            .replace(/[?&]tag=anisearch\.us-20/, "");
+        if (!httpUrlRegex.test(streamUrl)) {
+            console.warn(`Not saving stream url "${streamUrl}", because it isn't a http(s) url (${url})`);
+            continue;
+        }
+        properties.streams[streamUrl] = {
             cover: streamElement.querySelector("img.o-cover").getAttribute("src")
-        });
+        };
     }
     // cover
     properties.cover = "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(properties._id / 1000) + "/" + properties._id + "_600.webp"
     // relations, allRelations
     Object.assign(properties, await getRelations(url));
     // lastUpdated
-    properties.lastUpdated = Date.now();
+    properties.lastUpdated = new Date();
 
     cache[id] = {...properties};
     cacheTime[id] = Date.now();
@@ -554,18 +561,17 @@ export async function getRelations(url) {
     } catch (e) {
         throw `Error while trying to get website: ${e}`;
     }
-    let relations = [];
+    let relations = {};
     document.querySelectorAll("#relations_anime li").forEach((titleElement) => {
         let element = titleElement.querySelector("a");
-        let id = getIdFromURL("https://www.anisearch.com/" + element.getAttribute("href"))
-        relations.push({
-            id: id,
+        let id = getIdFromURL("https://www.anisearch.com/" + element.getAttribute("href"));
+        relations[id] = {
             name: element.querySelector("span.title").innerHTML,
             cover: "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(id / 1000) + "/" + id + "_600.webp",
             type: titleElement.querySelector("div.header").innerHTML,
-        });
+        };
     });
-    let allRelations = [];
+    let allRelations = {};
     if (document.getElementById("flowchart")) {
         const dataGraph = JSON.parse(document.getElementById("flowchart").getAttribute("data-graph"));
         Object.keys(dataGraph.nodes.anime).forEach(relationKey => {
@@ -573,11 +579,10 @@ export async function getRelations(url) {
             if (relationId === id)
                 return;
             let title = dataGraph.nodes.anime[relationKey].title;
-            allRelations.push({
-                id: relationId,
+            allRelations[relationId] = {
                 name: title.slice(0, title.indexOf("<span>")),
-                cover: "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(Number(relationId) / 1000) + "/" + relationId + "_600.webp"
-            });
+                cover: "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(Number(relationId) / 1000) + "/" + relationId + "_600.webp",
+            };
         });
     }
     return { relations: relations, allRelations: allRelations };

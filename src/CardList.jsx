@@ -132,15 +132,7 @@ function CardList({ updateListSignal, presetFilters }) {
         getDbAPI({
             filter: {},
             sort: { name: 1 }
-        }).then((tableData) => {
-            for (let data of tableData) {
-                for (const language of data.languages) {
-                    if (!language.code)
-                        console.log(data);
-                }
-            }
-            setFullTableData(tableData);
-        });
+        }).then(setFullTableData);
 
         function handleClickOutside(event) {
             let element = document.querySelector(".dropdown>.dropdown-content[style*='display: grid']");
@@ -384,7 +376,9 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span className={"language-images"}>
                                             <span className='cards-icon'>Languages</span>
-                                            {item.languages.map((lang, index) => <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(lang.code)} alt={`Language ${getLanguageName(lang.code)} Image`} />)}
+                                            {Object.entries(item.languages).map(([langCode, lang], index) => (
+                                                <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(langCode)} alt={`Language ${getLanguageName(langCode)} Image`} />
+                                            ))}
                                         </span>
                                     </td> : <></>
                                 }
@@ -392,7 +386,9 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span className={"language-images"}>
                                             <span className='cards-icon'>Sub Languages</span>
-                                            {item.subLanguages.map((lang, index) => <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(lang.code)} alt={`Language ${getLanguageName(lang.code)} Image`} />)}
+                                            {Object.entries(item.subLanguages).map(([langCode, lang], index) => (
+                                                <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(langCode)} alt={`Language ${getLanguageName(langCode)} Image`} />
+                                            ))}
                                         </span>
                                     </td> : <></>
                                 }
@@ -400,7 +396,9 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span className={"language-images"}>
                                             <span className='cards-icon'>Dub Languages</span>
-                                            {item.dubLanguages.map((lang, index) => <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(lang.code)} alt={`Language ${getLanguageName(lang.code)} Image`} />)}
+                                            {Object.entries(item.dubLanguages).map(([langCode, lang], index) => (
+                                                <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(langCode)} alt={`Language ${getLanguageName(langCode)} Image`} />
+                                            ))}
                                         </span>
                                     </td> : <></>
                                 }
@@ -408,7 +406,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span className={"language-images"}>
                                             <span className='cards-icon'>Streams</span>
-                                            {(item.streams ?? []).map((stream, index) => <Link to={stream.link} target={"_blank"}><img className={"stream-small"} key={index} src={stream.cover} alt={`Streaming Platform Cover Image`} /></Link>)}
+                                            {Object.entries(item.streams ?? {}).map(([link, stream], index) => <Link to={link} target={"_blank"}><img className={"stream-small"} key={index} src={stream.cover} alt={`Streaming Platform Cover Image`} /></Link>)}
                                         </span>
                                     </td> : <></>
                                 }

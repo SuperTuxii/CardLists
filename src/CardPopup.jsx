@@ -163,45 +163,45 @@ function CardPopup() {
                           </div>
                           :<></>
                       }
-                      {item.languages && item.languages.length ?
+                      {item.languages && Object.keys(item.languages).length ?
                           <div className="row">
                               <label>Languages</label>
                               <div>
-                                  {
-                                      item.languages.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
-                                  }
+                                  {Object.entries(item.languages).map(([langCode, lang], index) => (
+                                      <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(langCode)} alt={`Language ${getLanguageName(langCode)} Image`} />
+                                  ))}
                               </div>
                           </div>
                           :<></>
                       }
-                      {item.dubLanguages && item.dubLanguages.length ?
+                      {item.dubLanguages && Object.keys(item.dubLanguages).length ?
                           <div className="row">
                               <label>Dub Languages</label>
                               <div>
-                                  {
-                                      item.dubLanguages.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
-                                  }
+                                  {Object.entries(item.dubLanguages).map(([langCode, lang], index) => (
+                                      <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(langCode)} alt={`Language ${getLanguageName(langCode)} Image`} />
+                                  ))}
                               </div>
                           </div>
                           :<></>
                       }
-                      {item.subLanguages && item.subLanguages.length ?
+                      {item.subLanguages && Object.keys(item.subLanguages).length ?
                           <div className="row">
                               <label>Sub Languages</label>
                               <div>
-                                  {
-                                      item.subLanguages.map((item, index) => <img className={`flag ${getPublishStatusClass(item.status)}`} key={index} src={getLanguageImage(item.code)} alt={`Language ${getLanguageName(item.code)} Image`} />)
-                                  }
+                                  {Object.entries(item.subLanguages).map(([langCode, lang], index) => (
+                                      <img className={`flag ${getPublishStatusClass(lang.status)}`} key={index} src={getLanguageImage(langCode)} alt={`Language ${getLanguageName(langCode)} Image`} />
+                                  ))}
                               </div>
                           </div>
                           :<></>
                       }
-                      {item.streams && item.streams.length ?
+                      {item.streams && Object.keys(item.streams).length ?
                           <div className="row">
                               <label>Streams</label>
                               <div>
                                   {
-                                      item.streams.map((item, index) => <Link to={item.link} target={"_blank"}><img className={"stream"} key={index} src={item.cover} alt={`Streaming Platform Cover Image`} /></Link>)
+                                      Object.entries(item.streams).map(([link, stream], index) => <Link to={link} target={"_blank"}><img className={"stream"} key={index} src={stream.cover} alt={`Streaming Platform Cover Image`} /></Link>)
                                   }
                               </div>
                           </div>
@@ -210,16 +210,16 @@ function CardPopup() {
                   </div>
                   <Link to={"https://www.anisearch.com/anime/" + item._id} target={"_blank"}><img id="cover" src={item.cover} alt="Card Cover Image" onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/></Link>
               </div>
-              {item.relations && item.relations.length ?
+              {item.relations && Object.keys(item.relations).length ?
                   <>
                       <h3>Relations</h3>
                       <ul className={"cover-list"}>
-                          {item.relations.map(relation => (
-                              <li key={relation.id} onClick={() => {
+                          {Object.entries(item.relations).map(([id, relation]) => (
+                              <li key={id} onClick={() => {
                                    if (relation.inDB)
-                                       navigate(`/show/${relation.id}`);
+                                       navigate(`/show/${id}`);
                                    else
-                                       navigate(`/add/${relation.id}`);
+                                       navigate(`/add/${id}`);
                               }}>
                                   <img src={relation.cover} alt={"Cover of an anime related to one that has been added"} onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
                                   <span>
@@ -231,16 +231,16 @@ function CardPopup() {
                       </ul>
                   </> : <></>
               }
-              {item.allRelations && item.allRelations.length && item.allRelations.some((allRelation) => !item.relations.some((relation) => allRelation.id === relation.id)) ?
+              {item.allRelations && Object.keys(item.allRelations).length && Object.keys(item.allRelations).some((id) => !(id in item.relations)) ?
                   <>
                       <h3>All Relations</h3>
                       <ul className={"cover-list"}>
-                          {item.allRelations.map(relation => (
-                              <li key={relation.id} onClick={() => {
+                          {Object.entries(item.allRelations).map(([id, relation]) => (
+                              <li key={id} onClick={() => {
                                   if (relation.inDB)
-                                      navigate(`/show/${relation.id}`);
+                                      navigate(`/show/${id}`);
                                   else
-                                      navigate(`/add/${relation.id}`);
+                                      navigate(`/add/${id}`);
                               }}>
                                   <img src={relation.cover} alt={"Cover of an anime related to one that has been added"} onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
                                   <span>

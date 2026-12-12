@@ -62,22 +62,24 @@ async function get(params) {
                 data.fromDB = true;
             } else {
                 data = await getAnimeData(params.url);
-                let relations = await collection.find({_id: {$in: data.relations.map(relation => relation.id)}})
+                let relations = await collection.find({_id: {$in: Object.keys(data.relations)}})
                     .sort({_id: 1})
                     .project({_id: true, series: true, seriesPart: true, season: true})
                     .toArray();
-                for (let relation of data.relations) {
-                    relation.inDB = relations.some(relation2 => relation.id === relation2._id);
+                for (const relation of relations) {
+                    if (!(relation._id in data.relations)) continue;
+                    data.relations[relation._id].inDB = true;
                 }
-                let allRelations = await collection.find({_id: {$in: data.allRelations.map(relation => relation.id)}})
+                let allRelations = await collection.find({_id: {$in: Object.keys(data.allRelations)}})
                     .sort({_id: 1})
                     .project({_id: true, series: true, seriesPart: true, season: true})
                     .toArray();
-                for (let relation of data.allRelations) {
-                    relation.inDB = allRelations.some(relation2 => relation.id === relation2._id);
+                for (const relation of allRelations) {
+                    if (!(relation._id in data.allRelations)) continue;
+                    data.allRelations[relation._id].inDB = true;
                 }
                 if (relations.length) {
-                    let relation = relations.find((relation) => data.relations.find((relation2) => relation2.id === relation._id).type === "Prequel");
+                    let relation = relations.find((relation) => data.relations[relation._id].type === "Prequel");
                     if (!relation) {
                         relation = relations[0];
                     } else {
@@ -111,19 +113,21 @@ async function get(params) {
             const result = await cursor.toArray();
             if (params.resolveRelations) {
                 for (const data of result) {
-                    let relations = await collection.find({_id: {$in: data.relations.map(relation => relation.id)}})
+                    let relations = await collection.find({_id: {$in: Object.keys(data.relations)}})
                         .sort({_id: 1})
-                        .project({_id: true})
+                        .project({_id: true, series: true, seriesPart: true, season: true})
                         .toArray();
-                    for (let relation of data.relations) {
-                        relation.inDB = relations.some(relation2 => relation.id === relation2._id);
+                    for (const relation of relations) {
+                        if (!(relation._id in data.relations)) continue;
+                        data.relations[relation._id].inDB = true;
                     }
-                    let allRelations = await collection.find({_id: {$in: data.allRelations.map(relation => relation.id)}})
+                    let allRelations = await collection.find({_id: {$in: Object.keys(data.allRelations)}})
                         .sort({_id: 1})
-                        .project({_id: true})
+                        .project({_id: true, series: true, seriesPart: true, season: true})
                         .toArray();
-                    for (let relation of data.allRelations) {
-                        relation.inDB = allRelations.some(relation2 => relation.id === relation2._id);
+                    for (const relation of allRelations) {
+                        if (!(relation._id in data.allRelations)) continue;
+                        data.allRelations[relation._id].inDB = true;
                     }
                 }
             }
