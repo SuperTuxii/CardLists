@@ -14,6 +14,7 @@ const corsOptions = {
 };
 const mongoUrl = "mongodb://localhost:27017";
 const mongoClient = new MongoClient(mongoUrl);
+const timeAfterLastUpdateMs = 12 * 60 * 60 * 1000;
 configureCollections("anime");
 async function configureCollections(name) {
     try {
@@ -33,6 +34,7 @@ async function configureCollections(name) {
                 validationAction: "error"
             });
         }
+        await db.collection(name).createIndex({ "lastUpdated": 1 });
     } catch (e) {
         console.error(`Failed to configure anime collection: ${e.stack ?? e}`);
         if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
@@ -201,16 +203,10 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
     try {
         let updates = {acknowledged: 0, not_acknowledged: 0, number: 0, updates: [], differences: {}, names: {}};
         const collection = mongoClient.db("cards_lists").collection("anime");
-        const cursor = await collection.find("filter" in params ? params.filter : {})
-                                                            .sort({ lastUpdated: 1 });
+        params.filter = Object.assign(params.filter ?? {}, { lastUpdated: { $lte: new Date(Date.now() - timeAfterLastUpdateMs) } })
+        const cursor = await collection.find("filter" in params ? params.filter : {});
         const count = await collection.countDocuments("filter" in params ? params.filter : {});
         for await (const data of cursor) {
-            let msSinceLastUpdate = Date.now() - data.lastUpdated;
-            if (msSinceLastUpdate >= 0 && msSinceLastUpdate < 12 * 60 * 60 * 1000) {
-                if (updateProgress)
-                    updateProgress(`${updates.number}/${count}: Skipping "${data.name}" (updated within 24h)`);
-                continue;
-            }
             if (updateProgress)
                 updateProgress(`${updates.number}/${count}: Updating "${data.name}"`);
             let updateTries = 0;

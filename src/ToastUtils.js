@@ -58,6 +58,12 @@ const websocketUpdateCallbacks = {};
 export function websocketUpdateCallback(toastId, removeAfter = false) {
     if (!(toastId in websocketUpdateCallbacks))
         websocketUpdateCallbacks[toastId] = (data) => {
+            if (typeof data === "string" && /^\d+\/\d+\D/.test(data)) {
+                const match = data.match(/^(\d+)\/(\d+)\D/);
+                toast.update(toastId, {
+                    progress: Number(match[1]) / Number(match[2])
+                });
+            }
             toast.update(toastId, {
                 render: typeof data === "string" ? data : JSON.stringify(data)
             });
