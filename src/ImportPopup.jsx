@@ -1,7 +1,7 @@
 import {websocketFinishToast, websocketToastIfError} from "./ToastUtils.js";
 import {Link} from "react-router";
 import {useContext, useEffect, useState} from "react";
-import {WebsocketContext} from "./WebsocketContext.jsx";
+import {WebsocketContext} from "./WebsocketContext.js";
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 

@@ -1,8 +1,7 @@
 import {useContext, useEffect, useState} from "react";
 import {Link} from "react-router";
 import './CardList.css';
-import {websocketPromiseToast, websocketToastIfError, websocketUpdateCallback} from "./ToastUtils.js";
-import {WebsocketContext} from "./WebsocketContext.jsx";
+import {TableDataContext, updateListed} from "./WebsocketContext.js";
 import {
     FALLBACK_COVER_SRC,
     getLanguageImage,
@@ -24,7 +23,7 @@ const propertyMap = {
 };
 
 function CardList({ updateListSignal, presetFilters }) {
-    const socket = useContext(WebsocketContext);
+    const { fullTableData } = useContext(TableDataContext);
     const [search, setSearch] = useState("");
     const [filters, setFilters] = useState({
         search: ["name"],
@@ -32,8 +31,7 @@ function CardList({ updateListSignal, presetFilters }) {
         publishStatus: [],
         ownStatus: []
     });
-    const [fullTableData, setFullTableData] = useState([]);
-    const tableData = doFilterAndSearch(fullTableData, search, {...filters, ...presetFilters});
+    const tableData = doFilterAndSearch(Object.values(fullTableData), search, {...filters, ...presetFilters});
     const [cards, setCards] = useState(["aliases", "series", "time", "progress"]);
 
     function doFilterAndSearch(data, search, filters) {
@@ -90,50 +88,13 @@ function CardList({ updateListSignal, presetFilters }) {
         }
     }
 
-    async function getDbAPI(params){
-        // return (await axiosToastIfError(axios.post("http://localhost:8080/api/get", params))).data;
-        return await websocketToastIfError(socket.emitWithAck("get", params));
-    }
-
     useEffect(() => {
         if (!updateListSignal)
             return;
-        websocketPromiseToast(
-            new Promise((resolve) => {
-                socket.emit("update", { _id: { $in: tableData.map((item) => item._id) } });
-                socket.once("updateFinished", resolve);
-            }),
-            "Updating Listed",
-            "info",
-            (toastId) => socket.on("updateProgress", websocketUpdateCallback(toastId)),
-            (toastId) => socket.off("updateProgress", websocketUpdateCallback(toastId, true))
-        )
+        updateListed(tableData.map((item) => item._id));
     }, [updateListSignal]);
 
     useEffect(() => {
-        function refreshInfo(refreshData) {
-            let tableData = [...fullTableData];
-            for (let data of refreshData) {
-                let index = tableData.findIndex((data2) => data._id === data2._id);
-                if (index === -1)
-                    tableData.push(data);
-                else
-                    tableData[index] = {...Object.assign(tableData[index], data)};
-            }
-            setFullTableData(tableData);
-        }
-        socket.on("refresh", refreshInfo);
-        return () => {
-            socket.off("refresh", refreshInfo);
-        }
-    }, [fullTableData]);
-
-    useEffect(() => {
-        getDbAPI({
-            filter: {},
-            sort: { name: 1 }
-        }).then(setFullTableData);
-
         function handleClickOutside(event) {
             let element = document.querySelector(".dropdown>.dropdown-content[style*='display: grid']");
             if (element && !element.parentElement.contains(event.target)) {

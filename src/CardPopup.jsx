@@ -1,8 +1,7 @@
-import {useContext, useEffect, useState} from "react";
+import {useContext, useEffect, useMemo} from "react";
 import {Link, useNavigate, useParams} from "react-router";
 import './Popup.css';
-import {websocketPromiseToast, websocketToastIfError, websocketUpdateCallback} from "./ToastUtils.js";
-import {WebsocketContext} from "./WebsocketContext.jsx";
+import {TableDataContext, updateInfo, setPinned} from "./WebsocketContext.js";
 import {
     FALLBACK_COVER_SRC,
     getLanguageImage,
@@ -15,49 +14,15 @@ import {
 function CardPopup() {
     const { id } = useParams();
     const navigate = useNavigate();
-    const socket = useContext(WebsocketContext);
-    const [item, setItem] = useState({});
+    const { fullTableData } = useContext(TableDataContext);
+    const item = useMemo(() => fullTableData[id] ?? {}, [id, fullTableData]);
 
-    async function getDbInfo() {
-        // return (await axiosToastIfError(axios.post("http://localhost:8080/api/get", { filter: { _id: id } }))).data[0];
-        return await websocketToastIfError(socket.emitWithAck("get-db", id));
-    }
-
-    function updateInfo() {
-        // axiosFinishToast(axios.post("http://localhost:8080/api/update", {filter: {_id: id}}), "info");
-        // websocketFinishToast(socket.emitWithAck("update", { _id: id }), "info");
-        websocketPromiseToast(
-            new Promise((resolve) => {
-                socket.emit("update", { _id: id });
-                socket.once("updateFinished", resolve);
-            }),
-            `Updating ${item.name}`,
-            "info",
-            (toastId) => socket.on("updateProgress", websocketUpdateCallback(toastId)),
-            (toastId) => socket.off("updateProgress", websocketUpdateCallback(toastId, true))
-        )
-    }
-
-    function setPinned(isPinned) {
-        socket.emitWithAck("edit", { data: { pinned: isPinned }, id: id });
-    }
+    const isInDB = (id) => id in fullTableData;
 
     useEffect(() => {
-        getDbInfo().then(setItem);
-    }, [id]);
-
-    useEffect(() => {
-        function refreshInfo(refreshData) {
-            for (let data of refreshData) {
-                if (data._id === item._id)
-                    setItem({...Object.assign(item, data)});
-            }
-        }
-        socket.on("refresh", refreshInfo);
-        return () => {
-            socket.off("refresh", refreshInfo);
-        }
-    }, [item]);
+        if (Object.keys(fullTableData).length && !isInDB(id))
+            navigate(`/add/${id}`);
+    }, [id, fullTableData]);
 
     return (
       <>
@@ -66,11 +31,11 @@ function CardPopup() {
           </Link>
           <div id="popup">
               <div className={"top-left-items"}>
-                  <button onClick={() => setPinned(!item.pinned)}>{item.pinned ? "Unpin" : "Pin"}</button>
+                  <button onClick={() => setPinned(id, !item.pinned)}>{item.pinned ? "Unpin" : "Pin"}</button>
               </div>
               <div className={"top-right-items"}>
                   <Link to={`/edit/${id}`}><button>Edit</button></Link>
-                  <button onClick={updateInfo}>Update</button>
+                  <button onClick={() => updateInfo(item)}>Update</button>
               </div>
               <h2 id="name">{item.name}</h2>
               <div className="horizontal">
@@ -216,15 +181,15 @@ function CardPopup() {
                       <ul className={"cover-list"}>
                           {Object.entries(item.relations).map(([id, relation]) => (
                               <li key={id} onClick={() => {
-                                   if (relation.inDB)
-                                       navigate(`/show/${id}`);
-                                   else
-                                       navigate(`/add/${id}`);
+                                  if (isInDB(id))
+                                      navigate(`/show/${id}`);
+                                  else
+                                      navigate(`/add/${id}`);
                               }}>
-                                  <img src={relation.cover} alt={"Cover of an anime related to one that has been added"} onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
+                                  <img src={(isInDB(id) ? fullTableData[id] : relation).cover} alt={"Cover of an anime related to one that has been added"} onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
                                   <span>
                                       <span>{relation.type}</span>
-                                      {relation.name}
+                                      {(isInDB(id) ? fullTableData[id] : relation).name}
                                   </span>
                               </li>
                           ))}
@@ -237,14 +202,14 @@ function CardPopup() {
                       <ul className={"cover-list"}>
                           {Object.entries(item.allRelations).map(([id, relation]) => (
                               <li key={id} onClick={() => {
-                                  if (relation.inDB)
+                                  if (isInDB(id))
                                       navigate(`/show/${id}`);
                                   else
                                       navigate(`/add/${id}`);
                               }}>
-                                  <img src={relation.cover} alt={"Cover of an anime related to one that has been added"} onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
+                                  <img src={(isInDB(id) ? fullTableData[id] : relation).cover} alt={"Cover of an anime related to one that has been added"} onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
                                   <span>
-                                      {relation.name}
+                                      {(isInDB(id) ? fullTableData[id] : relation).name}
                                   </span>
                               </li>
                           ))}

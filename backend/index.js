@@ -65,33 +65,28 @@ async function get(params) {
                 data.fromDB = true;
             } else {
                 data = await getAnimeData(params.url);
-                let relations = await collection.find({_id: {$in: Object.keys(data.relations)}})
-                    .sort({_id: 1})
-                    .project({_id: true, series: true, seriesPart: true, season: true})
-                    .toArray();
-                for (const relation of relations) {
-                    if (!(relation._id in data.relations)) continue;
-                    data.relations[relation._id].inDB = true;
-                }
-                let allRelations = await collection.find({_id: {$in: Object.keys(data.allRelations)}})
-                    .sort({_id: 1})
-                    .project({_id: true, series: true, seriesPart: true, season: true})
-                    .toArray();
-                for (const relation of allRelations) {
-                    if (!(relation._id in data.allRelations)) continue;
-                    data.allRelations[relation._id].inDB = true;
-                }
-                if (relations.length) {
-                    let relation = relations.find((relation) => data.relations[relation._id].type === "Prequel");
-                    if (!relation) {
-                        relation = relations[0];
-                    } else {
-                        data.seriesPart = Number(relation.seriesPart) + 1;
-                        data.season = Number(relation.season) + 1;
+                if (Object.keys(data.relations).length) {
+                    const relations = [];
+                    for (const relationId in data.relations) {
+                        if (data.relations[relationId].type === "Prequel")
+                            relations.push(relationId);
                     }
-                    data.series = relation.series;
-                } else if (allRelations.length) {
-                    data.series = allRelations[0].series;
+                    if (!relations.length) relations.push(Object.keys(data.relations)[0]);
+                    const dbRelation = await collection.findOne(
+                        {_id: {$in: relations}},
+                        {projection: {series: true, seriesPart: true, season: true}}
+                    );
+                    if (data.relations[dbRelation._id].type === "Prequel") {
+                        data.seriesPart = Number(dbRelation.seriesPart) + 1;
+                        data.season = Number(dbRelation.season) + 1;
+                    }
+                    data.series = dbRelation.series;
+                } else {
+                    const dbRelation = await collection.findOne(
+                        {_id: {$in: Object.keys(data.allRelations)}},
+                        {projection: {series: true}}
+                    );
+                    data.series = dbRelation.series;
                 }
             }
             return data;
@@ -115,26 +110,6 @@ async function get(params) {
                 cursor.skip(params.page * params.pageSize).limit(params.pageSize);
             }
             const result = await cursor.toArray();
-            if (params.resolveRelations) {
-                for (const data of result) {
-                    let relations = await collection.find({_id: {$in: Object.keys(data.relations)}})
-                        .sort({_id: 1})
-                        .project({_id: true, series: true, seriesPart: true, season: true})
-                        .toArray();
-                    for (const relation of relations) {
-                        if (!(relation._id in data.relations)) continue;
-                        data.relations[relation._id].inDB = true;
-                    }
-                    let allRelations = await collection.find({_id: {$in: Object.keys(data.allRelations)}})
-                        .sort({_id: 1})
-                        .project({_id: true, series: true, seriesPart: true, season: true})
-                        .toArray();
-                    for (const relation of allRelations) {
-                        if (!(relation._id in data.allRelations)) continue;
-                        data.allRelations[relation._id].inDB = true;
-                    }
-                }
-            }
             return result;
         } catch (e) {
             console.error(`Error occurred while trying to get anime data from database: ${e.stack ?? e}`);

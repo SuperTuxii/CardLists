@@ -6,22 +6,10 @@ import EditPopup from "./EditPopup.jsx";
 import ImportPopup from "./ImportPopup.jsx";
 import UpdatesPopup from "./UpdatesPopup.jsx";
 import './App.css';
-import {useContext, useEffect} from "react";
-import {WebsocketContext} from "./WebsocketContext.jsx";
+import {TableDataProvider} from "./TableDataProvider.jsx";
 
 
 function App() {
-    const socket = useContext(WebsocketContext);
-    useEffect(() => {
-        socket.on("connect",() => {
-            console.log("Connection")
-        });
-
-        return () => {
-            socket.off("connect");
-        }
-    }, []);
-
     let router = createBrowserRouter([
         {
             path: "/",
@@ -68,7 +56,9 @@ function App() {
     ]);
 
     return (
-        <RouterProvider router={router} />
+        <TableDataProvider>
+            <RouterProvider router={router} />
+        </TableDataProvider>
     );
 }
 

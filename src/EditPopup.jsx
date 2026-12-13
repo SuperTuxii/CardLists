@@ -1,33 +1,19 @@
 import {Link, useNavigate, useParams} from "react-router";
 import './Popup.css';
-import {useContext, useEffect, useState} from "react";
-import {websocketFinishToast, websocketToastIfError} from "./ToastUtils.js";
-import {WebsocketContext} from "./WebsocketContext.jsx";
+import {useContext, useEffect, useMemo} from "react";
+import {editAPI, TableDataContext} from "./WebsocketContext.js";
 import {FALLBACK_COVER_SRC} from "./utils.js";
 
 function EditPopup() {
     const { id } = useParams();
     const navigate = useNavigate();
-    const socket = useContext(WebsocketContext);
-    const [data, setData] = useState({});
-
-    async function getAPI(url) {
-        // const reponse = (await axiosToastIfError(axios.get("http://localhost:8080/api/get", { params: { url: url }}))).data;
-        const response = await websocketToastIfError(socket.emitWithAck("get-url", url));
-        if (!response.fromDB)
-            navigate(`/add/${id}`);
-        return response;
-    }
-
-    function editAPI() {
-        const data = Object.fromEntries(new FormData(document.getElementById("animeInfo")).entries());
-        // axiosFinishToast(axios.post("http://localhost:8080/api/edit", { data: data, id: id }), "success");
-        websocketFinishToast(socket.emitWithAck("edit", { data: data, id: id }), "success");
-    }
+    const { fullTableData } = useContext(TableDataContext);
+    const data = useMemo(() => fullTableData[id] ?? {}, [id, fullTableData]);
 
     useEffect(() => {
-        getAPI(id).then(setData);
-    }, [id]);
+        if (Object.keys(fullTableData).length && !(id in fullTableData))
+            navigate(`/add/${id}`);
+    }, [id, fullTableData]);
 
     useEffect(() => {
         if ("status" in data && "ownStatus" in data) {
@@ -48,8 +34,7 @@ function EditPopup() {
                     e.preventDefault();
                     document.getElementById("timestamp").disabled = false;
                     document.getElementById("filmId").disabled = false;
-                    editAPI();
-                    navigate(`/show/${id}`);
+                    editAPI(id, Object.fromEntries(new FormData(document.getElementById("animeInfo")).entries())).then(() => navigate(`/show/${id}`));
                 }}>
                     <h3 id="name" style={Array.isArray(data.name) ? {display: "none"} : {}}>{data.name}</h3>
                     <select className="fill" style={Array.isArray(data.name) ? {display: "block"} : {}} name={"name"} id={"name"}>
