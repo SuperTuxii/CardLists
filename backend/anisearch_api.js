@@ -13,6 +13,7 @@ const unitsForTypes = {
     "Movie": ["movie", "movies"],
     "OVA": ["OVA", "OVAs"],
     "Web": ["video", "videos"],
+    "CM": ["AD", "ADs"],
     "Unknown": ["?", "?"]
 }
 const publishStatusValues = {
@@ -480,6 +481,8 @@ export async function getAnimeData(url, userData = {}) {
             continue;
         let languageCode = titleDiv.getAttribute("lang");
         let statusDiv = langInfo.querySelector("div.status");
+        if (!statusDiv)
+            continue;
         let dubbed = statusDiv.querySelector("a.dubbed");
         let status = statusDiv.childNodes[1].textContent.trim();
         if (status in publishStatusValues) {
