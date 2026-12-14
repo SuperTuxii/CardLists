@@ -93,3 +93,7 @@ export async function addAPI(url, data) {
     // await axiosFinishToast(axios.put("http://localhost:8080/api/add", { data: data, url: addUrl }), "success");
     await websocketFinishToast(socket.emitWithAck("add", { data: data, url: url }), "success");
 }
+
+export async function getAuditLog(params) {
+    return await websocketToastIfError(socket.emitWithAck("auditLog", params));
+}

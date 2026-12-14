@@ -27,7 +27,7 @@ function Home() {
                     <Link to={location.pathname} onClick={() => setPresetFilters({})}>All</Link>
                 </div>
                 <div className={"right"}>
-                    <Link to="/updates">Updates</Link>
+                    <Link to="/audit_log">Audit Log</Link>
                     <Link to={location.pathname} onClick={() => emitUpdateListSignal(updateListSignal+1)}>Update Listed</Link>
                     <Link to={location.pathname} onClick={updateAll}>Update All</Link>
                 </div>

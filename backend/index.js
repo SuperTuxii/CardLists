@@ -15,6 +15,31 @@ const corsOptions = {
 const mongoUrl = "mongodb://localhost:27017";
 const mongoClient = new MongoClient(mongoUrl);
 const timeAfterLastUpdateMs = 12 * 60 * 60 * 1000;
+const auditLogMergeMsTime = 12 * 60 * 60 * 1000;
+const auditLogSchema = {
+    "bsonType": "object",
+    "required": [
+        "_id",
+        "entryId",
+        "time",
+        "reason",
+        "difference",
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "_id": { "bsonType": "objectId" },
+        "entryId": {
+            "bsonType": "string",
+            "pattern": "^\\d+$"
+        },
+        "time": { "bsonType": "date" },
+        "reason": {
+            "bsonType": "string",
+            "enum": [ "update", "edit", "add" ]
+        },
+        "difference": { "bsonType": "object" },
+    }
+};
 configureCollections("anime");
 async function configureCollections(name) {
     try {
@@ -35,6 +60,26 @@ async function configureCollections(name) {
             });
         }
         await db.collection(name).createIndex({ "lastUpdated": 1 });
+        collections = await db.listCollections({ name: `${name}_audit_log` }, { nameOnly: true }).toArray();
+        if (collections.length === 0) {
+            await db.createCollection(`${name}_audit_log`, {
+                validator: {"$jsonSchema": auditLogSchema},
+                validationLevel: "strict",
+                validationAction: "error"
+            });
+        } else {
+            await db.command({
+                collMod: `${name}_audit_log`,
+                validator: {"$jsonSchema": auditLogSchema},
+                validationLevel: "strict",
+                validationAction: "error"
+            });
+        }
+        await db.collection(`${name}_audit_log`).createIndex({
+            "entryId": 1,
+            "reason": 1,
+            "time": -1,
+        });
     } catch (e) {
         console.error(`Failed to configure anime collection: ${e.stack ?? e}`);
         if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
@@ -46,6 +91,157 @@ app.use(express.json());
 
 const httpServer = createServer(app);
 const wsServer = new Server(httpServer, {cors: corsOptions})
+
+function getChanges(object1, object2) {
+    if (object1 === object2) return {};
+    if (
+        typeof object1 !== 'object' || object1 === null ||
+        typeof object2 !== 'object' || object2 === null ||
+        Array.isArray(object1) !== Array.isArray(object2)
+    ) {
+        return [object1, object2];
+    }
+
+    if (Array.isArray(object1)) {
+        const set1 = new Set(object1);
+        const set2 = new Set(object2);
+        const removed = [...set1.difference(set2)];
+        const added = [...set2.difference(set1)];
+        if (removed.length === 0 && added.length === 0) return undefined;
+        return [removed, added];
+    }
+
+    const diff = {};
+    for (const key of new Set([...Object.keys(object1), ...Object.keys(object2)])) {
+        if (!(key in object1)) {
+            diff[key] = [undefined, object2[key]];
+        } else if (!(key in object2)) {
+            diff[key] = [object1[key], undefined];
+        } else {
+            const subDiff = getChanges(object1[key], object2[key]);
+            if (subDiff !== undefined && (Array.isArray(subDiff) || Object.keys(subDiff).length > 0)) {
+                diff[key] = subDiff;
+            }
+        }
+    }
+    return diff;
+}
+
+const applySetDiff = (set, diff) => new Set(set).difference(new Set(diff[0])).union(new Set(diff[1]));
+const isSetDiff = (diff) => Array.isArray(diff[0]) && Array.isArray(diff[1]);
+function mergeDiffs(oldDiff, newDiff) {
+    if (Array.isArray(oldDiff) && Array.isArray(newDiff)) {
+        const oldIsSetDiff = isSetDiff(oldDiff);
+        const newIsSetDiff = isSetDiff(newDiff);
+        if (oldIsSetDiff && newIsSetDiff) {
+            const removed = [...applySetDiff(oldDiff[0], [newDiff[1], newDiff[0]])];
+            const added = [...applySetDiff(oldDiff[1], newDiff)];
+            if (removed.length === 0 && added.length === 0) return undefined;
+            return [removed, added];
+        }
+        if (!oldIsSetDiff && newIsSetDiff) {
+            if (Array.isArray(oldDiff[1]))
+                return [oldDiff[0], [...applySetDiff(oldDiff[1], newDiff)]];
+            else
+                throw new TypeError("Can't merge diffs. New diff is set change, but old diff doesn't provide set to change");
+        }
+        if (oldIsSetDiff && !newIsSetDiff) {
+            if (Array.isArray(newDiff[0]))
+                return [[...applySetDiff(newDiff[0], [oldDiff[1], oldDiff[0]])], newDiff[1]];
+            else
+                throw new TypeError("Can't merge diffs. Old diff is set change, but new diff doesn't provide set to change");
+        }
+        const oldestVal = oldDiff[0];
+        const newestVal = newDiff[1];
+        if (oldestVal === newestVal) return undefined;
+        return [oldestVal, newestVal];
+    }
+
+    if (!Array.isArray(oldDiff) && Array.isArray(newDiff)) {
+        const trueOldBranch = reconstructBranch(newDiff[0], oldDiff, "old");
+        const newestVal = newDiff[1];
+        return trueOldBranch === newestVal ? undefined : [trueOldBranch, newestVal];
+    }
+
+    if (Array.isArray(oldDiff) && !Array.isArray(newDiff)) {
+        const oldestVal = oldDiff[0];
+        const trueNewBranch = reconstructBranch(oldDiff[1], newDiff, "new");
+        return oldestVal === trueNewBranch ? undefined : [oldestVal, trueNewBranch];
+    }
+
+    const merged = {};
+    for (const key of new Set([...Object.keys(oldDiff), ...Object.keys(newDiff)])) {
+        if (!(key in oldDiff)) {
+            merged[key] = newDiff[key];
+        } else if (!(key in newDiff)) {
+            merged[key] = oldDiff[key];
+        } else {
+            const subMerge = mergeDiffs(oldDiff[key], newDiff[key]);
+            if (subMerge !== undefined && (Array.isArray(subMerge) || Object.keys(subMerge).length > 0)) {
+                merged[key] = subMerge;
+            }
+        }
+    }
+    return merged;
+}
+
+function reconstructBranch(snapshot, diff, direction) {
+    if (typeof snapshot !== "object" || snapshot === null)
+        throw new TypeError(`Can't reconstruct branch. Expected snapshot to be an object, but is "${typeof snapshot}"`);
+
+    const clone = structuredClone(snapshot);
+    const index = direction === "old" ? 0 : 1;
+
+    for (const key of Object.keys(diff)) {
+        const change = diff[key];
+        if (Array.isArray(change)) {
+            if (isSetDiff(change)) {
+                if (!Array.isArray(clone[key]))
+                    throw new TypeError(`Can't reconstruct branch. Diff is set change, but snapshot doesn't provide set to change at key "${key}"`);
+                clone[key] = [...applySetDiff(clone[key], [change[1-index], change[index]])];
+            } else {
+                if (change[index] === undefined) {
+                    delete clone[key];
+                } else {
+                    clone[key] = structuredClone(change[index]);
+                }
+            }
+        } else if (typeof change === "object" && change !== null) {
+            clone[key] = reconstructBranch(clone[key] ?? {}, change, direction);
+        }
+    }
+
+    return clone;
+}
+
+async function recordAudit(entryId, reason, changes) {
+    const collection = mongoClient.db("cards_lists").collection("anime_audit_log");
+    const mergeableEntries = await collection.find({
+        entryId: entryId,
+        reason: reason,
+        time: { $gte: new Date(Date.now() - auditLogMergeMsTime) },
+    }).sort({ time: -1 }).toArray();
+    let mergedChanges = changes;
+    if (mergeableEntries.length > 0) {
+        try {
+            for (let oldEntry of mergeableEntries) {
+                mergedChanges = mergeDiffs(oldEntry.difference, mergedChanges);
+            }
+        } catch (e) {
+            console.error(`Merging audit entries failed: ${e.stack ?? e}`);
+            mergedChanges = changes;
+        }
+        await collection.deleteMany({ _id: { $in: mergeableEntries.map(entry => entry._id) }});
+    }
+    if (Object.keys(mergedChanges).length > 0 || reason === "add") {
+        await collection.insertOne({
+            entryId: entryId,
+            time: new Date(),
+            reason: reason,
+            difference: mergedChanges,
+        });
+    }
+}
 
 async function get(params) {
     if (params === null || typeof params !== 'object' || Array.isArray(params))
@@ -138,36 +334,6 @@ async function has(params) {
     }
 }
 
-function getChanges(object1, object2) {
-    const changes = {};
-    for (let key of new Set([...Object.keys(object1), ...Object.keys(object2)])) {
-        if (Array.isArray(object1[key]) && Array.isArray(object2[key])) {
-            changes[key] = {add: [], remove: []};
-            for (const value1 of object2[key]) {
-                if (!object1[key].some((value2) => _.isEqual(value1, value2))) {
-                    changes[key].add.push(value1);
-                }
-            }
-            for (const value1 of object1[key]) {
-                if (!object2[key].some((value2) => _.isEqual(value1, value2))) {
-                    changes[key].remove.push(value1);
-                }
-            }
-            if (!changes[key].add.length && !changes[key].remove.length)
-                delete changes[key];
-            else if (!changes[key].add.length)
-                delete changes[key].add;
-            else if (!changes[key].remove.length)
-                delete changes[key].remove;
-        } else {
-            if (!_.isEqual(object1[key], object2[key])) {
-                changes[key] = {from: object1[key], to: object2[key]};
-            }
-        }
-    }
-    return changes;
-}
-
 let updating = false;
 async function update(params, waitCallback = undefined, updateProgress = undefined) {
     if (params === null || typeof params !== 'object' || Array.isArray(params))
@@ -208,6 +374,8 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
                     let difference = getChanges(data, newData);
                     if ("lastUpdated" in difference)
                         delete difference.lastUpdated;
+                    wsServer.emit("refresh", [newData]);
+                    await recordAudit(newData._id, "update", difference);
                     if (Object.keys(difference).length) {
                         updates.differences[newData._id] = difference;
                         updates.names[newData._id] = newData.name;
@@ -225,13 +393,6 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
         if (updates.not_acknowledged > 0) {
             message += ` (${updates.not_acknowledged} entries updatable, but not acknowledged)`;
         }
-        wsServer.emit("refresh", updates.updates);
-        if (Object.keys(updates.differences).length)
-            await mongoClient.db("cards_lists").collection("anime_updates").insertOne({
-                time: Date.now(),
-                differences: updates.differences,
-                names: updates.names
-            });
         return message;
     } catch (e) {
         console.error(`Error occurred while trying to update anime data: ${e.stack ?? e}`);
@@ -239,27 +400,6 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
         throw { status: 500, message: `Error occurred while trying to update anime data: ${e}` };
     } finally {
         updating = false;
-    }
-}
-
-async function updateHistory(params) {
-    const filter = "filter" in params ? params.filter : {};
-    const options = "options" in params ? params.options : {};
-    const sort = "sort" in params ? params.sort : { time: -1 };
-    const projection = "projection" in params ? params.projection : {};
-    try {
-        const collection = mongoClient.db("cards_lists").collection("anime_updates");
-        const cursor = await collection.find(filter, options)
-            .sort(sort)
-            .project(projection);
-        if ("pageSize" in params && "page" in params) {
-            cursor.skip(params.page * params.pageSize).limit(params.pageSize);
-        }
-        return await cursor.toArray();
-    } catch (e) {
-        console.error(`Error occurred while trying to get anime update history from database: ${e.stack}`);
-        if (e.errInfo) console.error(`Error info: ${e.errInfo}`);
-        throw { status: 500, message: `Error occurred while trying to get anime update history from database: ${e}` };
     }
 }
 
@@ -279,9 +419,11 @@ async function edit(params) {
                 userData.filmId = parseInt(userData.filmId);
 
             const collection = mongoClient.db("cards_lists").collection("anime");
+            const oldData = await collection.findOne({ _id: params.id });
             const result = await collection.updateOne({ _id: params.id }, { $set: userData }, { upsert: false });
             if (result.acknowledged) {
                 wsServer.emit("refresh", [Object.assign({_id: params.id}, userData)]);
+                await recordAudit(params.id, "edit", getChanges(oldData, Object.assign({}, oldData, userData)));
                 return "Changes were successfully saved";
             } else {
                 throw "Update was not acknowledged";
@@ -309,6 +451,7 @@ async function add(params) {
             const result = await collection.insertOne(data);
             if (result.acknowledged) {
                 wsServer.emit("refresh", [data]);
+                await recordAudit(data._id, "add", {});
                 return "Anime was successfully added";
             } else {
                 throw "Insertion was not acknowledged";
@@ -345,6 +488,27 @@ async function search(params) {
         }
     } else {
         throw { status: 400, message: "Incorrect search parameters" };
+    }
+}
+
+async function auditLog(params) {
+    const filter = "filter" in params ? params.filter : {};
+    const options = "options" in params ? params.options : {};
+    const sort = "sort" in params ? params.sort : { time: -1 };
+    const projection = "projection" in params ? params.projection : {};
+    try {
+        const collection = mongoClient.db("cards_lists").collection("anime_audit_log");
+        const cursor = await collection.find(filter, options)
+            .sort(sort)
+            .project(projection);
+        if ("pageSize" in params && "page" in params) {
+            cursor.skip(params.page * params.pageSize).limit(params.pageSize);
+        }
+        return await cursor.toArray();
+    } catch (e) {
+        console.error(`Error occurred while trying to get anime audit log from database: ${e.stack ?? e}`);
+        if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
+        throw { status: 500, message: `Error occurred while trying to get anime audit log from database: ${e}` };
     }
 }
 
@@ -412,12 +576,6 @@ wsServer.on("connection", (socket) => {
             }
         );
     });
-    socket.on("updateHistory", (data, callback) => {
-        updateHistory(data ?? {}).then(
-            (result) => callback(result),
-            (e) => callback(e)
-        );
-    })
     socket.on("edit", (data, callback) => {
         edit(data).then(
             (result) => callback(result),
@@ -436,6 +594,12 @@ wsServer.on("connection", (socket) => {
             (e) => callback(e)
         )
     })
+    socket.on("auditLog", (data, callback) => {
+        auditLog(data ?? {}).then(
+            (result) => callback(result),
+            (e) => callback(e)
+        )
+    });
 });
 
 app.get("/api/get", (req, res) => {

@@ -96,7 +96,7 @@ function CardList({ updateListSignal, presetFilters }) {
 
     useEffect(() => {
         function handleClickOutside(event) {
-            let element = document.querySelector(".dropdown>.dropdown-content[style*='display: grid']");
+            let element = document.querySelector(".cards .dropdown>.dropdown-content[style*='display: grid']");
             if (element && !element.parentElement.contains(event.target)) {
                 element.style.display = "none";
             }

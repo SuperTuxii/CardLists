@@ -33,9 +33,13 @@
     gap: 15px;
 }
 
-#popup .horizontal>div:first-child {
+#popup .horizontal>div:first-child:not(.dropdown) {
     width: 100%;
     box-sizing: border-box;
+}
+
+#popup .dropdown>.dropdown-content {
+    background: color-mix(in srgb, var(--background-color) 90%, transparent);
 }
 
 #popup:has(.top-right-items)>h2:nth-child(2) {

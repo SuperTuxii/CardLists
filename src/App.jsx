@@ -4,7 +4,7 @@ import AddPopup from "./AddPopup.jsx";
 import CardPopup from "./CardPopup.jsx";
 import EditPopup from "./EditPopup.jsx";
 import ImportPopup from "./ImportPopup.jsx";
-import UpdatesPopup from "./UpdatesPopup.jsx";
+import AuditLogPopup from "./AuditLogPopup.jsx";
 import './App.css';
 import {TableDataProvider} from "./TableDataProvider.jsx";
 
@@ -36,8 +36,8 @@ function App() {
                     Component: EditPopup
                 },
                 {
-                    path: "updates",
-                    Component: UpdatesPopup
+                    path: "audit_log",
+                    Component: AuditLogPopup
                 }
             ]
         },
