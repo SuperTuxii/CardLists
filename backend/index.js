@@ -282,7 +282,8 @@ async function get(params) {
                         {_id: {$in: Object.keys(data.allRelations)}},
                         {projection: {series: true}}
                     );
-                    data.series = dbRelation.series;
+                    if (dbRelation)
+                        data.series = dbRelation.series;
                 }
             }
             return data;
