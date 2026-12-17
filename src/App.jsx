@@ -3,7 +3,6 @@ import Home from "./Home.jsx";
 import AddPopup from "./AddPopup.jsx";
 import CardPopup from "./CardPopup.jsx";
 import EditPopup from "./EditPopup.jsx";
-import ImportPopup from "./ImportPopup.jsx";
 import AuditLogPopup from "./AuditLogPopup.jsx";
 import './App.css';
 import {TableDataProvider} from "./TableDataProvider.jsx";
@@ -22,10 +21,6 @@ function App() {
                 {
                     path: "add/:id",
                     Component: AddPopup
-                },
-                {
-                    path: "import",
-                    Component: ImportPopup
                 },
                 {
                     path: "show/:id",
