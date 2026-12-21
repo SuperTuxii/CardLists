@@ -1,2 +1,2 @@
 ## Summary
-A website with backend using React and Express to display and interact with a list of cards. At the moment, the cards can only represent animes by using anisearch to get information on the animes. The backend uses a MongoDB to store information on the cards. I might add more types of cards in the future like books, manga, etc.
+A website with backend using React and Express to display and interact with a list of cards. At the moment, the cards can only represent animes and manga by using anisearch to get information on them. The backend uses a MongoDB to store information on the cards. I might add more types of cards in the future.

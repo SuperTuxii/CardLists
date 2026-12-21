@@ -1,5 +1,6 @@
 import {useContext, useEffect, useState} from "react";
 import {WebsocketContext, TableDataContext, getDbAPI} from "./WebsocketContext.js";
+import {mediaTypes} from "../../common/constants.js";
 
 export function TableDataProvider({ children }) {
     const socket = useContext(WebsocketContext);
@@ -9,10 +10,10 @@ export function TableDataProvider({ children }) {
         function refreshInfo(refreshData) {
             let tableData = {...fullTableData};
             for (let data of refreshData) {
-                if (data._id in tableData)
-                    tableData[data._id] = {...tableData[data._id], ...data};
+                if (data._id in tableData[data.type])
+                    tableData[data.type][data._id] = {...tableData[data.type][data._id], ...data};
                 else
-                    tableData[data._id] = data;
+                    tableData[data.type][data._id] = data;
             }
             setFullTableData(tableData);
         }
@@ -27,10 +28,14 @@ export function TableDataProvider({ children }) {
             console.log("Connection")
         });
 
-        getDbAPI({
-            filter: {},
-            sort: { name: 1 }
-        }).then(data => setFullTableData(Object.fromEntries(data.map(entry => [entry._id, entry]))));
+        Promise.all(mediaTypes.map(async (type) => {
+            const data = await getDbAPI({
+                type: type,
+                filter: {},
+                sort: {name: 1}
+            });
+            return [type, Object.fromEntries(data.map(entry => [entry._id, entry]))];
+        })).then(typeTables => setFullTableData(Object.fromEntries(typeTables)));
 
         return () => {
             socket.off("connect");

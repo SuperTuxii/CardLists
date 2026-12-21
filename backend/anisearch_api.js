@@ -1,11 +1,17 @@
 import {CookieJar, JSDOM} from "jsdom";
 import axios from "axios";
+import {
+    generalAnisearchUrlRegex,
+    mediaTypes, ownStatusValues,
+    publishStatusValues,
+    statusValues,
+    strictAnisearchUrlRegex
+} from "../common/constants.js";
+import {getTypeIdFromAnisearchURL} from "../common/utils.js";
 
 axios.defaults.headers.common["User-Agent"] = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0";
 
-const httpUrlRegex = /^https?:\/\/[^\s<>"]*[^\s<>".,;:!?)]$/
-const generalUrlRegex = /^https:\/\/www\.anisearch\.[^/]+\/anime\/(\d+),?([^/]*)?$/
-const strictUrlRegex = /^https:\/\/www\.anisearch\.com\/anime\/(\d+),?([^/]*)?$/
+const httpUrlRegex = /^https?:\/\/[^\s<>"]*[^\s<>".,;:!?)]$/;
 const unitsForTypes = {
     "TV-Series": ["episode", "episodes"],
     "TV-Special": ["special", "specials"],
@@ -14,12 +20,20 @@ const unitsForTypes = {
     "OVA": ["OVA", "OVAs"],
     "Web": ["video", "videos"],
     "CM": ["AD", "ADs"],
+    "Manga": ["manga", "manga"],
+    "Manhwa": ["manhwa", "manhwa"],
+    "Manhua": ["manhua", "manhua"],
+    "Thai Comics": ["thai comic", "thai comics"],
+    "Anime Comics": ["anime comic", "anime comics"],
+    "Novel": ["novel", "novels"],
+    "Light Novel": ["light novel", "light novels"],
+    "Web Novel": ["web novel", "web novels"],
+    "Webtoon": ["webtoon", "webtoons"],
     "Unknown": ["?", "?"]
-}
-const publishStatusValues = {
-    "Upcoming": "upcoming",
-    "Ongoing": "ongoing",
-    "Completed": "done",
+};
+const dubStatusValues = {
+    "Planned": "upcoming",
+    "Dubbed": null,
     "Canceled": "abandoned"
 }
 const userDataKeys = [
@@ -32,7 +46,7 @@ const userDataKeys = [
     "ownStatus",
     "filmId",
     "pinned"
-]
+];
 
 let cookieJar = new CookieJar();
 let ajax_token = undefined;
@@ -51,9 +65,17 @@ const numberStringSchema = {
     "bsonType": "string",
     "pattern": "^\\d+$"
 }
+const numberUnknownSchema = {
+    "bsonType": "string",
+    "pattern": "^(?:\\d+\\+?|\\?)$"
+};
+const mediaTypeSchema = {
+    "bsonType": "string",
+    "enum": mediaTypes,
+}
 const urlSchema = {
     "bsonType": "string",
-    "pattern": strictUrlRegex.source
+    "pattern": strictAnisearchUrlRegex.source
 }
 const httpUrlSchema = {
     "bsonType": "string",
@@ -69,7 +91,7 @@ const stringArraySchema = {
 };
 const statusSchema = {
     "bsonType": "string",
-    "enum": [ "ongoing", "queue", "done", "abandoned" ]
+    "enum": statusValues,
 }
 const publishStatusSchema = {
     "bsonType": "string",
@@ -106,9 +128,9 @@ const streamsSchema = {
 }
 const coverSchema = {
     "bsonType": "string",
-    "pattern": "^https:\\/\\/cdn.anisearch.com\\/images\\/anime\\/cover\\/\\d+\\/\\d+_600\\.webp$"
+    "pattern": "^https:\\/\\/cdn.anisearch.com\\/images\\/\\w+\\/cover\\/\\d+\\/\\d+_600\\.webp$"
 };
-const relationsSchema = {
+const relationsIdSchema = {
     "bsonType": "object",
     "additionalProperties": false,
     "patternProperties": {
@@ -124,7 +146,14 @@ const relationsSchema = {
         }
     }
 }
-const allRelationsSchema = {
+const relationsSchema = {
+    "bsonType": "object",
+    "additionalProperties": false,
+    "properties": Object.fromEntries(
+        mediaTypes.map((type) => [type, relationsIdSchema])
+    )
+}
+const allRelationsIdSchema = {
     "bsonType": "object",
     "additionalProperties": false,
     "patternProperties": {
@@ -139,14 +168,22 @@ const allRelationsSchema = {
         }
     }
 }
+const allRelationsSchema = {
+    "bsonType": "object",
+    "additionalProperties": false,
+    "properties": Object.fromEntries(
+        mediaTypes.map((type) => [type, allRelationsIdSchema])
+    )
+}
 const ownStatusSchema = {
     "bsonType": "string",
-    "enum": [ "unknown", "planned", "ongoing", "owned" ]
+    "enum": ownStatusValues
 };
-export const animeDataSchema = {
+export const anisearchDataSchema = {
     "bsonType": "object",
     "required": [
         "_id",
+        "type",
         "url",
         "name",
         "aliases",
@@ -182,6 +219,7 @@ export const animeDataSchema = {
     "additionalProperties": false,
     "properties": {
         "_id": numberStringSchema,
+        "type": mediaTypeSchema,
         "url": urlSchema,
         "name": stringSchema,
         "aliases": stringArraySchema,
@@ -195,6 +233,8 @@ export const animeDataSchema = {
         "staff": stringArraySchema,
         "volumeEstimated": boolSchema,
         "volume": intSchema,
+        "volumes": numberUnknownSchema,
+        "chapters": numberUnknownSchema,
         "units": stringSchema,
         "publishStatus": publishStatusSchema,
         "broadcast": stringSchema,
@@ -245,7 +285,7 @@ async function fillCookieJar() {
     }
 }
 
-export async function doSearch(term, page = 0) {
+export async function doSearch(term, type, page = 0) {
     await fillCookieJar();
     try {
         isRequestable();
@@ -255,7 +295,7 @@ export async function doSearch(term, page = 0) {
         formData.append("p", page); // Pages
         formData.append("t", term); // Search term
         let response = await axios.post(
-            "https://www.anisearch.com/ajax/search/anime",
+            `https://www.anisearch.com/ajax/search/${type}`,
             formData,
             {
                 timeout: 500,
@@ -273,26 +313,14 @@ export async function doSearch(term, page = 0) {
     }
 }
 
-export function getIdFromURL(url) {
-    if (url.startsWith("anisearch."))
-        url = "www." + url;
-    if (url.startsWith("www."))
-        url = "https://" + url;
-    if (/^\d+$/.test(url))
-        url = "https://www.anisearch.com/anime/" + url;
-    if (!generalUrlRegex.test(url))
-        throw "Couldn't get the id from url: The URL is not of the required format";
-    return url.replace(generalUrlRegex, "$1");
-}
-
 export async function getAnisearchURL(url) {
     if (url.startsWith("anisearch."))
         url = "www." + url;
     if (url.startsWith("www."))
         url = "https://" + url;
-    if (/^\d+$/.test(url))
-        url = "https://www.anisearch.com/anime/" + url;
-    if (!generalUrlRegex.test(url))
+    if (/^\w+\/\d+$/.test(url))
+        url = "https://www.anisearch.com/" + url;
+    if (!generalAnisearchUrlRegex.test(url))
         throw "The URL is not of the required format";
 
     // Switch to the english (.com) website if not already the case
@@ -305,7 +333,7 @@ export async function getAnisearchURL(url) {
             throw `Error while trying to get website: ${e}`;
         }
     }
-    if (!strictUrlRegex.test(url))
+    if (!strictAnisearchUrlRegex.test(url))
         throw "The URL is not of the required format";
     return url;
 }
@@ -314,14 +342,14 @@ export function isUserDataValid(userData) {
     return Object.keys(userData).every(key => userDataKeys.includes(key));
 }
 
-export async function getAnimeData(url, userData = {}) {
-    const id = getIdFromURL(url);
+export async function getAnisearchData(url, userData = {}) {
+    const [type, id] = getTypeIdFromAnisearchURL(url);
     if (!isUserDataValid(userData))
         throw "The user data has the wrong format " + userDataKeys;
     if (!("pinned" in userData))
         userData.pinned = false;
-    if (id in cache && id in cacheTime && (Date.now() - cacheTime[id]) / 60000 < cacheRenewMinutes) {
-        let cacheProperties = cache[id];
+    if (id in (cache[type] ?? {}) && id in (cache[type] ?? {}) && (Date.now() - cacheTime[type][id]) / 60000 < cacheRenewMinutes) {
+        let cacheProperties = cache[type][id];
         if (!Array.isArray(cacheProperties.name))
             delete userData.name;
         if ("timestamp" in userData && typeof userData.timestamp === "string")
@@ -337,11 +365,11 @@ export async function getAnimeData(url, userData = {}) {
         }
         return cacheProperties;
     }
-    if (id in cache)
-        delete cache[id];
-    if (id in cacheTime)
-        delete cacheTime[id];
-    if (!strictUrlRegex.test(url))
+    if (type in cache && id in cache[type])
+        delete cache[type][id];
+    if (type in cache && id in cacheTime[type])
+        delete cacheTime[type][id];
+    if (!strictAnisearchUrlRegex.test(url))
         url = await getAnisearchURL(url);
 
     isRequestable();
@@ -357,7 +385,9 @@ export async function getAnimeData(url, userData = {}) {
     let informationList = document.querySelector("ul.xlist.row.simple.infoblock");
     let properties = {};
     // _id
-    properties._id = getIdFromURL(scriptJson["@id"]);
+    properties._id = getTypeIdFromAnisearchURL(scriptJson["@id"])[1];
+    // type
+    properties.type = type;
     // url
     properties.url = url;
     // name
@@ -447,9 +477,26 @@ export async function getAnimeData(url, userData = {}) {
     } else {
         properties.staff = ["?"];
     }
-    // volumeEstimated & volume
-    properties.volumeEstimated = typeDiv.querySelector("span.issue-info.showpop") !== null;
-    properties.volume = "numberOfEpisodes" in scriptJson ? Number(scriptJson.numberOfEpisodes) : -1;
+    // volumeEstimated & volume & volumes & chapters
+    if ("numberOfEpisodes" in scriptJson) {
+        properties.volumeEstimated = typeDiv.querySelector("span.issue-info.showpop") !== null;
+        properties.volume = parseInt(scriptJson.numberOfEpisodes);
+    } else {
+        const [volumes, chapters] = informationList.children[0].querySelector("div.releases")
+                                        .childNodes[1].textContent.trim().split(" / ");
+        properties.volumes = volumes;
+        properties.chapters = chapters;
+        if (/^\d+\+?$/.test(chapters)) {
+            properties.volumeEstimated = chapters.endsWith("+");
+            properties.volume = parseInt(chapters.match(/^(\d+)\+?$/)[1]);
+        } else if (/^\d+\+?$/.test(volumes)) {
+            properties.volumeEstimated = volumes.endsWith("+");
+            properties.volume = parseInt(volumes.match(/^(\d+)\+?$/)[1]);
+        } else {
+            properties.volumeEstimated = true;
+            properties.volume = -1;
+        }
+    }
     // units
     let typeName = typeDiv.childNodes[1].textContent.split(",")[0].trim();
     if (typeName in unitsForTypes) {
@@ -499,7 +546,16 @@ export async function getAnimeData(url, userData = {}) {
         }
         properties.languages[languageCode] = languageData;
         if (dubbed) {
-            properties.dubLanguages[languageCode] = languageData;
+            let dubStatus = dubbed.children.length ? dubbed.children[0].textContent : dubbed.textContent;
+            if (dubStatus in dubStatusValues) {
+                properties.dubLanguages[languageCode] = {
+                    ...languageData,
+                    status: dubStatusValues[dubStatus] ?? status
+                };
+            } else {
+                properties.dubLanguages[languageCode] = languageData;
+                console.warn(`Unknown Dub Status: ${dubStatus} (${url})`);
+            }
         } else if (langInfo !== informationList.children[0]) {
             properties.subLanguages[languageCode] = languageData;
         }
@@ -521,14 +577,18 @@ export async function getAnimeData(url, userData = {}) {
         };
     }
     // cover
-    properties.cover = "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(properties._id / 1000) + "/" + properties._id + "_600.webp"
+    properties.cover = `https://cdn.anisearch.com/images/${type}/cover/${Math.floor(properties._id / 1000)}/${properties._id}_600.webp`
     // relations, allRelations
-    Object.assign(properties, await getRelations(url));
+    Object.assign(properties, await getAnisearchRelations(url));
     // lastUpdated
     properties.lastUpdated = new Date();
 
-    cache[id] = {...properties};
-    cacheTime[id] = Date.now();
+    if (!(type in cache))
+        cache[type] = {};
+    if (!(type in cacheTime))
+        cacheTime[type] = {};
+    cache[type][id] = {...properties};
+    cacheTime[type][id] = Date.now();
 
     // userData (name, series, seriesPart, season, status & timestamp, ownStatus & filmId)
     if (!Array.isArray(properties.name))
@@ -547,13 +607,13 @@ export async function getAnimeData(url, userData = {}) {
     return properties;
 }
 
-export async function updateAnimeData(oldData) {
-    return getAnimeData("url" in oldData ? oldData.url : oldData._id, Object.fromEntries(Object.entries(oldData).filter(([key]) => userDataKeys.includes(key))));
+export async function updateAnisearchData(oldData) {
+    return getAnisearchData(oldData.url, Object.fromEntries(Object.entries(oldData).filter(([key]) => userDataKeys.includes(key))));
 }
 
-export async function getRelations(url) {
-    const id = getIdFromURL(url);
-    if (!strictUrlRegex.test(url))
+export async function getAnisearchRelations(url) {
+    const [,id] = getTypeIdFromAnisearchURL(url);
+    if (!strictAnisearchUrlRegex.test(url))
         url = await getAnisearchURL(url);
     url += "/relations?show=overall"
     isRequestable();
@@ -565,28 +625,36 @@ export async function getRelations(url) {
         throw `Error while trying to get website: ${e}`;
     }
     let relations = {};
-    document.querySelectorAll("#relations_anime li").forEach((titleElement) => {
+    document.querySelectorAll("#content-inner ul.covers>li").forEach((titleElement) => {
         let element = titleElement.querySelector("a");
-        let id = getIdFromURL("https://www.anisearch.com/" + element.getAttribute("href"));
-        relations[id] = {
+        let [type, id] = getTypeIdFromAnisearchURL("https://www.anisearch.com/" + element.getAttribute("href"), false);
+        if (!(mediaTypes.includes(type))) return;
+        if (!(type in relations))
+            relations[type] = {};
+        relations[type][id] = {
             name: element.querySelector("span.title").innerHTML,
-            cover: "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(id / 1000) + "/" + id + "_600.webp",
+            cover: `https://cdn.anisearch.com/images/${type}/cover/` + Math.floor(id / 1000) + "/" + id + "_600.webp",
             type: titleElement.querySelector("div.header").innerHTML,
         };
     });
     let allRelations = {};
     if (document.getElementById("flowchart")) {
         const dataGraph = JSON.parse(document.getElementById("flowchart").getAttribute("data-graph"));
-        Object.keys(dataGraph.nodes.anime).forEach(relationKey => {
-            let relationId = relationKey.slice(1);
-            if (relationId === id)
-                return;
-            let title = dataGraph.nodes.anime[relationKey].title;
-            allRelations[relationId] = {
-                name: title.slice(0, title.indexOf("<span>")),
-                cover: "https://cdn.anisearch.com/images/anime/cover/" + Math.floor(Number(relationId) / 1000) + "/" + relationId + "_600.webp",
-            };
-        });
+        for (let type of Object.keys(dataGraph.nodes)) {
+            if (!(mediaTypes.includes(type))) continue;
+            Object.keys(dataGraph.nodes[type]).forEach(relationKey => {
+                let relationId = relationKey.slice(1);
+                if (relationId === id)
+                    return;
+                let title = dataGraph.nodes[type][relationKey].title;
+                if (!(type in allRelations))
+                    allRelations[type] = {};
+                allRelations[type][relationId] = {
+                    name: title.slice(0, title.indexOf("<span>")),
+                    cover: `https://cdn.anisearch.com/images/${type}/cover/` + Math.floor(Number(relationId) / 1000) + "/" + relationId + "_600.webp",
+                };
+            });
+        }
     }
     return { relations: relations, allRelations: allRelations };
 }

@@ -6,22 +6,20 @@ import {
     websocketToastIfError,
     websocketUpdateCallback
 } from "./ToastUtils.js";
+import {mediaTypes} from "../../common/constants.js";
 
 const socket = io("http://localhost:8080");
 export const WebsocketContext = createContext(socket);
 export const TableDataContext = createContext(null);
 
 export async function getDbAPI(params){
-    // return (await axiosToastIfError(axios.post("http://localhost:8080/api/get", params))).data;
     return await websocketToastIfError(socket.emitWithAck("get", params));
 }
 
 export function updateInfo(item) {
-    // axiosFinishToast(axios.post("http://localhost:8080/api/update", {filter: {_id: item._id}}), "info");
-    // websocketFinishToast(socket.emitWithAck("update", { _id: item._id }), "info");
     websocketPromiseToast(
         new Promise((resolve) => {
-            socket.emit("update", { _id: item._id });
+            socket.emit("update", { type: item.type, filter: { _id: item._id }});
             socket.once("updateFinished", resolve);
         }),
         `Updating ${item.name}`,
@@ -31,11 +29,10 @@ export function updateInfo(item) {
     )
 }
 
-export function updateAll() {
-    // axiosPromiseToast(axios.post("http://localhost:8080/api/update", {}), "Updating All", "info")
+export function updateAll(type) {
     websocketPromiseToast(
         new Promise((resolve) => {
-            socket.emit("update", {});
+            socket.emit("update", { type: type });
             socket.once("updateFinished", resolve);
         }),
         "Updating All",
@@ -45,10 +42,16 @@ export function updateAll() {
     )
 }
 
-export function updateListed(ids) {
+export function updateAllTypes() {
+    for (const type of mediaTypes) {
+        updateAll(type);
+    }
+}
+
+export function updateListed(type, ids) {
     websocketPromiseToast(
         new Promise((resolve) => {
-            socket.emit("update", { _id: { $in: ids } });
+            socket.emit("update",  { type: type, filter: { _id: { $in: ids } }});
             socket.once("updateFinished", resolve);
         }),
         "Updating Listed",
@@ -58,18 +61,16 @@ export function updateListed(ids) {
     )
 }
 
-export async function setPinned(id, isPinned) {
-    await socket.emitWithAck("edit", { data: { pinned: isPinned }, id: id });
+export async function setPinned(type, id, isPinned) {
+    await socket.emitWithAck("edit", { data: { pinned: isPinned }, type: type, id: id });
 }
 
-export async function editAPI(id, data) {
-    // axiosFinishToast(axios.post("http://localhost:8080/api/edit", { data: data, id: id }), "success");
-    await websocketFinishToast(socket.emitWithAck("edit", { data: data, id: id }), "success");
+export async function editAPI(type, id, data) {
+    await websocketFinishToast(socket.emitWithAck("edit", { data: data, type: type, id: id }), "success");
 }
 
-export async function searchAPI(term, page = 0) {
-    // const response = (await axiosToastIfError(axios.get("http://localhost:8080/api/search", { params: { term: term, page: page }}))).data;
-    const response = await websocketToastIfError(socket.emitWithAck("search", { term: term, page: page }));
+export async function searchAPI(term, type, page = 0) {
+    const response = await websocketToastIfError(socket.emitWithAck("search", { term: term, type: type, page: page }));
     return response.r ? Object.fromEntries(response.r.map((data) => {
         if (data.v.startsWith("<span>")) {
             return [data.v.replaceAll(/<\/?strong>/g, "").replace(/^<span>(.*)<\/span>.*$/, "$1"), data];
@@ -85,12 +86,10 @@ export async function searchAPI(term, page = 0) {
 }
 
 export async function getUrlAPI(url) {
-    // const response = (await axiosToastIfError(axios.get("http://localhost:8080/api/get", { params: { url: url }}))).data;
     return await websocketToastIfError(socket.emitWithAck("get-url", url));
 }
 
 export async function addAPI(url, data) {
-    // await axiosFinishToast(axios.put("http://localhost:8080/api/add", { data: data, url: addUrl }), "success");
     await websocketFinishToast(socket.emitWithAck("add", { data: data, url: url }), "success");
 }
 

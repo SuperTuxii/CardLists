@@ -1,12 +1,14 @@
 const express = require("express");
 const cors = require("cors");
 const { MongoClient } = require("mongodb");
-const {getAnisearchURL, getIdFromURL, updateAnimeData, isUserDataValid, getAnimeData, doSearch, animeDataSchema} = require("./anisearch_api");
+const {getAnisearchURL, updateAnisearchData, isUserDataValid, getAnisearchData, doSearch, anisearchDataSchema} = require("./anisearch_api");
 const _ = require('lodash');
 const { setTimeout } = require("node:timers/promises");
 const { createServer } = require("http");
 const { Server } = require("socket.io");
 const cron = require("node-cron");
+const {capitalizeFirstLetter, getTypeIdFromAnisearchURL} = require("../common/utils");
+const {mediaTypes} = require("../common/constants");
 
 const app = express();
 const corsOptions = {
@@ -40,21 +42,23 @@ const auditLogSchema = {
         "difference": { "bsonType": "object" },
     }
 };
-configureCollections("anime");
+for (const collectionName of mediaTypes) {
+    configureCollections(collectionName)
+}
 async function configureCollections(name) {
     try {
         const db = mongoClient.db("cards_lists");
         let collections = await db.listCollections({ name: name }, { nameOnly: true }).toArray();
         if (collections.length === 0) {
             await db.createCollection(name, {
-                validator: {"$jsonSchema": animeDataSchema},
+                validator: {"$jsonSchema": anisearchDataSchema},
                 validationLevel: "strict",
                 validationAction: "error"
             });
         } else {
             await db.command({
                 collMod: name,
-                validator: {"$jsonSchema": animeDataSchema},
+                validator: {"$jsonSchema": anisearchDataSchema},
                 validationLevel: "strict",
                 validationAction: "error"
             });
@@ -81,7 +85,7 @@ async function configureCollections(name) {
             "time": -1,
         });
     } catch (e) {
-        console.error(`Failed to configure anime collection: ${e.stack ?? e}`);
+        console.error(`Failed to configure ${name} collection: ${e.stack ?? e}`);
         if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
     }
 }
@@ -214,8 +218,8 @@ function reconstructBranch(snapshot, diff, direction) {
     return clone;
 }
 
-async function recordAudit(entryId, reason, changes) {
-    const collection = mongoClient.db("cards_lists").collection("anime_audit_log");
+async function recordAudit(type, entryId, reason, changes) {
+    const collection = mongoClient.db("cards_lists").collection(`${type}_audit_log`);
     const mergeableEntries = await collection.find({
         entryId: entryId,
         reason: reason,
@@ -255,31 +259,34 @@ async function get(params) {
             throw { status: 400, message: e };
         }
         try {
-            const collection = mongoClient.db("cards_lists").collection("anime");
-            let data = await collection.findOne({_id: getIdFromURL(params.url)});
+            const [type, id] = getTypeIdFromAnisearchURL(params.url);
+            const collection = mongoClient.db("cards_lists").collection(type);
+            let data = await collection.findOne({_id: id});
             if (data) {
                 data.fromDB = true;
             } else {
-                data = await getAnimeData(params.url);
-                if (Object.keys(data.relations).length) {
-                    const relations = [];
-                    for (const relationId in data.relations) {
-                        if (data.relations[relationId].type === "Prequel")
+                data = await getAnisearchData(params.url);
+                if (Object.keys(data.relations[type] ?? {}).length) {
+                    let relations = [];
+                    for (const relationId in data.relations[type]) {
+                        if (data.relations[type][relationId].type === "Prequel")
                             relations.push(relationId);
                     }
-                    if (!relations.length) relations.push(Object.keys(data.relations)[0]);
+                    if (!relations.length) relations = Object.keys(data.relations[type]);
                     const dbRelation = await collection.findOne(
                         {_id: {$in: relations}},
                         {projection: {series: true, seriesPart: true, season: true}}
                     );
-                    if (data.relations[dbRelation._id].type === "Prequel") {
-                        data.seriesPart = Number(dbRelation.seriesPart) + 1;
-                        data.season = Number(dbRelation.season) + 1;
+                    if (dbRelation) {
+                        if (data.relations[type][dbRelation._id].type === "Prequel") {
+                            data.seriesPart = Number(dbRelation.seriesPart) + 1;
+                            data.season = Number(dbRelation.season) + 1;
+                        }
+                        data.series = dbRelation.series;
                     }
-                    data.series = dbRelation.series;
                 } else {
                     const dbRelation = await collection.findOne(
-                        {_id: {$in: Object.keys(data.allRelations)}},
+                        {_id: {$in: Object.keys(data.allRelations[type] ?? {})}},
                         {projection: {series: true}}
                     );
                     if (dbRelation)
@@ -290,16 +297,16 @@ async function get(params) {
         } catch (e) {
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
-            console.error(`Error occurred while trying to get anime data from url: ${e.stack ?? e}`);
+            console.error(`Error occurred while trying to get data from url: ${e.stack ?? e}`);
             if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-            throw { status: 500, message: `Error occurred while trying to get anime data from url: ${e}` };
+            throw { status: 500, message: `Error occurred while trying to get data from url: ${e}` };
         }
-    } else if ("filter" in params) {
+    } else if ("filter" in params && "type" in params && mediaTypes.includes(params.type)) {
         const options = "options" in params ? params.options : {};
         const sort = "sort" in params ? params.sort : { name: 1 };
         const projection = "projection" in params ? params.projection : {};
         try {
-            const collection = mongoClient.db("cards_lists").collection("anime");
+            const collection = mongoClient.db("cards_lists").collection(params.type);
             const cursor = await collection.find(params.filter, options)
                 .sort(sort)
                 .project(projection);
@@ -309,9 +316,9 @@ async function get(params) {
             const result = await cursor.toArray();
             return result;
         } catch (e) {
-            console.error(`Error occurred while trying to get anime data from database: ${e.stack ?? e}`);
+            console.error(`Error occurred while trying to get ${params.type} data from database: ${e.stack ?? e}`);
             if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-            throw { status: 500, message: `Error occurred while trying to get anime data from database: ${e}` };
+            throw { status: 500, message: `Error occurred while trying to get ${params.type} data from database: ${e}` };
         }
     } else {
         throw {status: 400, message: "Invalid get parameters"};
@@ -323,12 +330,13 @@ async function has(params) {
         throw {status: 400, message: "Invalid has parameters"};
     if ("url" in params) {
         try {
-            const collection = mongoClient.db("cards_lists").collection("anime");
-            return await collection.findOne({_id: getIdFromURL(params.url)}) !== null;
+            const [type, id] = getTypeIdFromAnisearchURL(params.url);
+            const collection = mongoClient.db("cards_lists").collection(type);
+            return await collection.findOne({_id: id}) !== null;
         } catch (e) {
-            console.error(`Error occurred while checking if anime data exists for url: ${e.stack ?? e}`);
+            console.error(`Error occurred while checking if data exists for url: ${e.stack ?? e}`);
             if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-            throw { status: 500, message: `Error occurred while checking if anime data exists for url: ${e}` };
+            throw { status: 500, message: `Error occurred while checking if data exists for url: ${e}` };
         }
     } else {
         throw { status: 400, message: "Invalid has parameters" };
@@ -337,14 +345,14 @@ async function has(params) {
 
 let updating = false;
 async function update(params, waitCallback = undefined, updateProgress = undefined) {
-    if (params === null || typeof params !== 'object' || Array.isArray(params))
+    if (params === null || typeof params !== 'object' || Array.isArray(params) || !("type" in params) || !(mediaTypes.includes(params.type)))
         throw {status: 400, message: "Invalid update parameters"};
     if (updating)
         throw { status: 503, message: "Update is already in process" };
     updating = true;
     try {
         let updates = {acknowledged: 0, not_acknowledged: 0, number: 0, updates: [], differences: {}, names: {}};
-        const collection = mongoClient.db("cards_lists").collection("anime");
+        const collection = mongoClient.db("cards_lists").collection(params.type);
         params.filter = Object.assign(params.filter ?? {}, { lastUpdated: { $lte: new Date(Date.now() - timeAfterLastUpdateMs) } })
         const cursor = await collection.find("filter" in params ? params.filter : {});
         const count = await collection.countDocuments("filter" in params ? params.filter : {});
@@ -358,7 +366,7 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
                     throw "Updating failed after retrying 10 times";
                 updateTries++;
                 try {
-                    newData = await updateAnimeData(data);
+                    newData = await updateAnisearchData(data);
                 } catch (e) {
                     if (typeof e !== "string" || !e.startsWith("Too Many Requests"))
                         console.error(`Error while updating "${data.name}": ${e.stack ?? e}`)
@@ -376,7 +384,7 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
                     if ("lastUpdated" in difference)
                         delete difference.lastUpdated;
                     wsServer.emit("refresh", [newData]);
-                    await recordAudit(newData._id, "update", difference);
+                    await recordAudit(params.type, newData._id, "update", difference);
                     if (Object.keys(difference).length) {
                         updates.differences[newData._id] = difference;
                         updates.names[newData._id] = newData.name;
@@ -396,9 +404,9 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
         }
         return message;
     } catch (e) {
-        console.error(`Error occurred while trying to update anime data: ${e.stack ?? e}`);
+        console.error(`Error occurred while trying to update ${params.type} data: ${e.stack ?? e}`);
         if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-        throw { status: 500, message: `Error occurred while trying to update anime data: ${e}` };
+        throw { status: 500, message: `Error occurred while trying to update ${params.type} data: ${e}` };
     } finally {
         updating = false;
     }
@@ -407,7 +415,7 @@ async function update(params, waitCallback = undefined, updateProgress = undefin
 async function edit(params) {
     if (params === null || typeof params !== 'object' || Array.isArray(params))
         throw {status: 400, message: "Invalid edit parameters"};
-    if ("id" in params && "data" in params && isUserDataValid(params.data)) {
+    if ("id" in params && "type" in params && mediaTypes.includes(params.type) && "data" in params && isUserDataValid(params.data)) {
         const userData = params.data;
         try {
             if ("timestamp" in userData && typeof userData.timestamp === "string")
@@ -419,20 +427,20 @@ async function edit(params) {
             if ("filmId" in userData && typeof userData.filmId === "string")
                 userData.filmId = parseInt(userData.filmId);
 
-            const collection = mongoClient.db("cards_lists").collection("anime");
+            const collection = mongoClient.db("cards_lists").collection(params.type);
             const oldData = await collection.findOne({ _id: params.id });
             const result = await collection.updateOne({ _id: params.id }, { $set: userData }, { upsert: false });
             if (result.acknowledged) {
-                wsServer.emit("refresh", [Object.assign({_id: params.id}, userData)]);
-                await recordAudit(params.id, "edit", getChanges(oldData, Object.assign({}, oldData, userData)));
+                wsServer.emit("refresh", [Object.assign({_id: params.id, type: params.type}, userData)]);
+                await recordAudit(params.type, params.id, "edit", getChanges(oldData, Object.assign({}, oldData, userData)));
                 return "Changes were successfully saved";
             } else {
                 throw "Update was not acknowledged";
             }
         } catch (e) {
-            console.error(`Error occurred while trying to edit anime ${params.id}: ${e.stack ?? e}`);
+            console.error(`Error occurred while trying to edit ${params.type} ${params.id}: ${e.stack ?? e}`);
             if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-            throw { status: 500, message: `Error occurred while trying to edit anime ${params.id}: ${e}` };
+            throw { status: 500, message: `Error occurred while trying to edit ${params.type} ${params.id}: ${e}` };
         }
     } else {
         throw { status: 400, message: "Incorrect edit parameters" };
@@ -444,16 +452,17 @@ async function add(params) {
         throw {status: 400, message: "Invalid add parameters"};
     if ("url" in params && "data" in params) {
         try {
-            const collection = mongoClient.db("cards_lists").collection("anime");
-            if (await collection.findOne({_id: getIdFromURL(params.url)})) {
-                throw { status: 409, message: "Anime Data already exists" };
+            const [type, id] = getTypeIdFromAnisearchURL(params.url);
+            const collection = mongoClient.db("cards_lists").collection(type);
+            if (await collection.findOne({_id: id})) {
+                throw { status: 409, message: `${capitalizeFirstLetter(type)} Data already exists` };
             }
-            const data = await getAnimeData(params.url, params.data);
+            const data = await getAnisearchData(params.url, params.data);
             const result = await collection.insertOne(data);
             if (result.acknowledged) {
                 wsServer.emit("refresh", [data]);
-                await recordAudit(data._id, "add", {});
-                return "Anime was successfully added";
+                await recordAudit(type, data._id, "add", {});
+                return `${capitalizeFirstLetter(type)} was successfully added`;
             } else {
                 throw "Insertion was not acknowledged";
             }
@@ -462,9 +471,9 @@ async function add(params) {
                 throw e;
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
-            console.error(`Error occurred while trying to add anime ${params.url}: ${e.stack ?? e}`);
+            console.error(`Error occurred while trying to add ${params.url}: ${e.stack ?? e}`);
             if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-            throw { status: 500, message: `Error occurred while trying to add anime ${params.url}: ${e}` };
+            throw { status: 500, message: `Error occurred while trying to add ${params.url}: ${e}` };
         }
     } else {
         throw { status: 400, message: "Incorrect add parameters" };
@@ -474,18 +483,18 @@ async function add(params) {
 async function search(params) {
     if (params === null || typeof params !== 'object' || Array.isArray(params))
         throw {status: 400, message: "Invalid search parameters"};
-    if ("term" in params) {
+    if ("term" in params && "type" in params && mediaTypes.includes(params.type)) {
         const page = "page" in params ? params.page : 0;
         try {
-            return await doSearch(params.term, page);
+            return await doSearch(params.term, params.type, page);
         } catch (e) {
             if (typeof e === "object" && "status" in e && "message" in e)
                 throw e;
             if (typeof e === "string" && e.startsWith("Too Many Requests"))
                 throw { status: 429, message: e };
-            console.error(`Error occurred while trying to search for anime ${params.term}: ${e.stack ?? e}`);
+            console.error(`Error occurred while trying to search for ${params.type} ${params.term}: ${e.stack ?? e}`);
             if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-            throw { status: 500, message: `Error occurred while trying to search for anime ${params.term}: ${e}` };
+            throw { status: 500, message: `Error occurred while trying to search for ${params.type} ${params.term}: ${e}` };
         }
     } else {
         throw { status: 400, message: "Incorrect search parameters" };
@@ -493,23 +502,27 @@ async function search(params) {
 }
 
 async function auditLog(params) {
-    const filter = "filter" in params ? params.filter : {};
-    const options = "options" in params ? params.options : {};
-    const sort = "sort" in params ? params.sort : { time: -1 };
-    const projection = "projection" in params ? params.projection : {};
-    try {
-        const collection = mongoClient.db("cards_lists").collection("anime_audit_log");
-        const cursor = await collection.find(filter, options)
-            .sort(sort)
-            .project(projection);
-        if ("pageSize" in params && "page" in params) {
-            cursor.skip(params.page * params.pageSize).limit(params.pageSize);
+    if ("type" in params && mediaTypes.includes(params.type)) {
+        const filter = "filter" in params ? params.filter : {};
+        const options = "options" in params ? params.options : {};
+        const sort = "sort" in params ? params.sort : {time: -1};
+        const projection = "projection" in params ? params.projection : {};
+        try {
+            const collection = mongoClient.db("cards_lists").collection(`${params.type}_audit_log`);
+            const cursor = await collection.find(filter, options)
+                .sort(sort)
+                .project(projection);
+            if ("pageSize" in params && "page" in params) {
+                cursor.skip(params.page * params.pageSize).limit(params.pageSize);
+            }
+            return await cursor.toArray();
+        } catch (e) {
+            console.error(`Error occurred while trying to get ${params.type} audit log from database: ${e.stack ?? e}`);
+            if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
+            throw {status: 500, message: `Error occurred while trying to get ${params.type} audit log from database: ${e}`};
         }
-        return await cursor.toArray();
-    } catch (e) {
-        console.error(`Error occurred while trying to get anime audit log from database: ${e.stack ?? e}`);
-        if (e.errInfo) console.error(`Error info: ${JSON.stringify(e.errInfo, null, 2)}`);
-        throw { status: 500, message: `Error occurred while trying to get anime audit log from database: ${e}` };
+    } else {
+        throw { status: 400, message: "Incorrect auditLog parameters" };
     }
 }
 
@@ -519,25 +532,28 @@ wsServer.on("connection", (socket) => {
         console.log(`User ${socket.id} disconnected. Reason: ${reason}`);
     });
 
-    mongoClient.db("cards_lists").collection("anime")
-        .findOne({}, {sort: {lastUpdated: -1}})
-        .then((data) => {
-            if ((Date.now() - data.lastUpdated) / 86400000 > 7) {
-                console.log("Running auto update all");
-                update({},
-                    (e, updates) => wsServer.emit("updateProgress", `${updates}: ${e}`),
-                    (updateProgress) => wsServer.emit("updateProgress", updateProgress)
-                ).then(
-                    (result) => wsServer.emit("updateFinished", result),
-                    (e) => {
-                        if (e.status === 503 && e.message === "Update is already in process")
-                            socket.emit("updateProgress", e.message);
-                        else
-                            wsServer.emit("updateFinished", e);
-                    }
-                );
-            }
-        });
+    for (const type of mediaTypes) {
+        mongoClient.db("cards_lists").collection(type)
+            .findOne({}, {sort: {lastUpdated: -1}})
+            .then((data) => {
+                if (!data) return;
+                if ((Date.now() - data.lastUpdated) / 86400000 > 7) {
+                    console.log("Running auto update all");
+                    update({ type: type },
+                        (e, updates) => wsServer.emit("updateProgress", `${updates}: ${e}`),
+                        (updateProgress) => wsServer.emit("updateProgress", updateProgress)
+                    ).then(
+                        (result) => wsServer.emit("updateFinished", result),
+                        (e) => {
+                            if (e.status === 503 && e.message === "Update is already in process")
+                                socket.emit("updateProgress", e.message);
+                            else
+                                wsServer.emit("updateFinished", e);
+                        }
+                    );
+                }
+            });
+    }
 
     socket.on("get", (data, callback) => {
         get(data).then(
@@ -552,7 +568,8 @@ wsServer.on("connection", (socket) => {
         );
     });
     socket.on("get-db", (data, callback) => {
-        get({ filter: {_id: getIdFromURL(data)}, resolveRelations: true }).then(
+        const [type, id] = getTypeIdFromAnisearchURL(data);
+        get({ filter: {_id: id}, type: type }).then(
             (result) => callback(result[0]),
             (e) => callback(e)
         );
@@ -564,7 +581,7 @@ wsServer.on("connection", (socket) => {
         );
     });
     socket.on("update", (data) => {
-        update(data ? { filter: data } : {},
+        update(data ?? {},
             (e, updates) => wsServer.emit("updateProgress", `${updates}: ${e}`),
             (updateProgress) => wsServer.emit("updateProgress", updateProgress)
         ).then(
@@ -667,14 +684,16 @@ httpServer.listen(8080, () => {
 
 cron.schedule("0 12 */4 * *", () => {
     console.log("Running cron auto update all");
-    update({},
-        (e, updates) => wsServer.emit("updateProgress", `${updates}: ${e}`),
-        (updateProgress) => wsServer.emit("updateProgress", updateProgress)
-    ).then(
-        (result) => wsServer.emit("updateFinished", result),
-        (e) => {
-            if (e.status !== 503 || e.message !== "Update is already in process")
-                wsServer.emit("updateFinished", e);
-        }
-    );
+    for (const type of mediaTypes) {
+        update({ type: type },
+            (e, updates) => wsServer.emit("updateProgress", `${updates}: ${e}`),
+            (updateProgress) => wsServer.emit("updateProgress", updateProgress)
+        ).then(
+            (result) => wsServer.emit("updateFinished", result),
+            (e) => {
+                if (e.status !== 503 || e.message !== "Update is already in process")
+                    wsServer.emit("updateFinished", e);
+            }
+        );
+    }
 })

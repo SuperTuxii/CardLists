@@ -100,3 +100,28 @@ progress::-webkit-progress-value, progress::-moz-progress-bar {
 /*        background-color: #f9f9f9;*/
 /*    }*/
 /*}*/
+
+.header-0 {
+    font-size: 1.4em;
+    font-weight: bold;
+}
+.header-1 {
+    font-size: 1.2em;
+    font-weight: bold;
+}
+.header-2 {
+    font-size: 1.05em;
+    font-weight: bold;
+}
+.header-3 {
+    font-size: 0.95em;
+    font-weight: bold;
+}
+.header-4 {
+    font-size: 0.85em;
+    font-weight: bold;
+}
+.header-5 {
+    font-size: 0.75em;
+    font-weight: bold;
+}

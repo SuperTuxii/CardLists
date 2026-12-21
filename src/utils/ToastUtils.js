@@ -58,15 +58,14 @@ const websocketUpdateCallbacks = {};
 export function websocketUpdateCallback(toastId, removeAfter = false) {
     if (!(toastId in websocketUpdateCallbacks))
         websocketUpdateCallbacks[toastId] = (data) => {
+            const options = {
+                render: typeof data === "string" ? data : JSON.stringify(data)
+            }
             if (typeof data === "string" && /^\d+\/\d+\D/.test(data)) {
                 const match = data.match(/^(\d+)\/(\d+)\D/);
-                toast.update(toastId, {
-                    progress: Number(match[1]) / Number(match[2])
-                });
+                options["progress"] = Number(match[1]) / Number(match[2]);
             }
-            toast.update(toastId, {
-                render: typeof data === "string" ? data : JSON.stringify(data)
-            });
+            toast.update(toastId, options);
             if (data === "Update is already in process") {
                 toast(
                     data,
@@ -152,17 +151,21 @@ export function websocketFinishToast(promise, responseType) {
 export function websocketToastIfError(promise, overrideOptions = {}) {
     return promise.then(response => {
         if (typeof response === "object" && "status" in response && "message" in response && !(response.status >= 200 && response.status < 300)) {
-            toast(
-                typeof response.message === "string" ? response.message : JSON.stringify(response.message),
-                Object.assign({
-                    type: "error",
-                    autoClose: 5000,
-                    closeOnClick: true,
-                    pauseOnHover: true
-                }, overrideOptions)
-            );
+            errorToast(response.message, overrideOptions);
             throw response.message;
         }
         return response;
     });
+}
+
+export function errorToast(error, overrideOptions = {}) {
+    toast(
+        typeof error === "string" ? error : JSON.stringify(error),
+        Object.assign({
+            type: "error",
+            autoClose: 5000,
+            closeOnClick: true,
+            pauseOnHover: true
+        }, overrideOptions)
+    );
 }

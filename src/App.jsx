@@ -1,38 +1,46 @@
 import {createBrowserRouter, Link, RouterProvider} from 'react-router';
-import Home from "./Home.jsx";
+import RootLayout from "./RootLayout.jsx";
+import HomePage from "./HomePage.jsx";
+import CardList from "./CardList.jsx";
 import AddPopup from "./AddPopup.jsx";
 import CardPopup from "./CardPopup.jsx";
 import EditPopup from "./EditPopup.jsx";
 import AuditLogPopup from "./AuditLogPopup.jsx";
-import './App.css';
-import {TableDataProvider} from "./TableDataProvider.jsx";
+import './style/App.css';
+import {TableDataProvider} from "./utils/TableDataProvider.jsx";
 
 
 function App() {
     let router = createBrowserRouter([
         {
             path: "/",
-            Component: Home,
+            Component: RootLayout,
             children: [
                 {
-                    path: "add",
-                    Component: AddPopup
+                    index: true,
+                    Component: HomePage
                 },
                 {
-                    path: "add/:id",
-                    Component: AddPopup
-                },
-                {
-                    path: "show/:id",
-                    Component: CardPopup
-                },
-                {
-                    path: "edit/:id",
-                    Component: EditPopup
-                },
-                {
-                    path: "audit_log",
-                    Component: AuditLogPopup
+                    path: ":type",
+                    Component: CardList,
+                    children: [
+                        {
+                            path: "add/:id?",
+                            Component: AddPopup
+                        },
+                        {
+                            path: "show/:id",
+                            Component: CardPopup
+                        },
+                        {
+                            path: "edit/:id",
+                            Component: EditPopup
+                        },
+                        {
+                            path: "audit_log/:id?",
+                            Component: AuditLogPopup
+                        }
+                    ]
                 }
             ]
         },
@@ -42,7 +50,6 @@ function App() {
                 <>
                     <nav>
                         <Link to="/">Home</Link>
-                        <Link to="/add">Add Anime</Link>
                     </nav>
                     <h1>Not a site</h1>
                 </>

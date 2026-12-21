@@ -1,14 +1,21 @@
 import {useContext, useEffect, useState} from "react";
-import {Link} from "react-router";
-import './CardList.css';
-import {TableDataContext, updateListed} from "./WebsocketContext.js";
+import {Link, Outlet, useLocation, useNavigate, useOutletContext, useParams} from "react-router";
+import './style/CardList.css';
+import {TableDataContext, updateAll, updateListed} from "./utils/WebsocketContext.js";
 import {
-    FALLBACK_COVER_SRC,
+    capitalizeFirstLetter,
     getLanguageImage,
     getLanguageName,
     getOwnedFilmUrl,
     getPublishStatusClass
-} from "./utils.js";
+} from "../common/utils.js";
+import {
+    FALLBACK_COVER_SRC,
+    mediaTypes,
+    ownStatusValues,
+    publishStatusValues,
+    statusValues
+} from "../common/constants.js";
 
 const propertySpecifierRegex = /(?:^| )(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|pinned)=("[^"]*"|[^" ]*)(?:$|(?: (?!(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|pinned)=("[^"]*"|[^" ]*)))?)/g;
 const propertyMap = {
@@ -22,7 +29,11 @@ const propertyMap = {
     stream: "streams"
 };
 
-function CardList({ updateListSignal, presetFilters }) {
+function CardList() {
+    const { type } = useParams();
+    const { setAdditionalRightElements } = useOutletContext();
+    const location = useLocation();
+    const navigate = useNavigate();
     const { fullTableData } = useContext(TableDataContext);
     const [search, setSearch] = useState("");
     const [filters, setFilters] = useState({
@@ -31,8 +42,9 @@ function CardList({ updateListSignal, presetFilters }) {
         publishStatus: [],
         ownStatus: []
     });
-    const tableData = doFilterAndSearch(Object.values(fullTableData), search, {...filters, ...presetFilters});
+    const tableData = doFilterAndSearch(Object.values(fullTableData[type] ?? {}), search, {...filters});
     const [cards, setCards] = useState(["aliases", "series", "time", "progress"]);
+    const [updateListSignal, setUpdateListSignal] = useState(0);
 
     function doFilterAndSearch(data, search, filters) {
         try {
@@ -89,10 +101,28 @@ function CardList({ updateListSignal, presetFilters }) {
     }
 
     useEffect(() => {
+        setAdditionalRightElements(
+            <>
+                <Link to={`/${type}/audit_log`}>Audit Log</Link>
+                <button onClick={() => setUpdateListSignal(updateListSignal+1)}>Update Listed</button>
+                <button onClick={() => updateAll(type)}>Update {capitalizeFirstLetter(type)}</button>
+            </>
+        );
+        return () => {
+            setAdditionalRightElements(<></>);
+        }
+    }, [type, updateListSignal, setAdditionalRightElements, location.pathname]);
+
+    useEffect(() => {
         if (!updateListSignal)
             return;
-        updateListed(tableData.map((item) => item._id));
+        updateListed(type, tableData.map((item) => item._id));
     }, [updateListSignal]);
+
+    useEffect(() => {
+        if (!mediaTypes.includes(type))
+            navigate("/");
+    }, [type]);
 
     useEffect(() => {
         function handleClickOutside(event) {
@@ -181,10 +211,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     });
                                     setFilters({...filters, status: statusFilter});
                                 }}>
-                                    <label><input type={"checkbox"} name={"ongoing"} />Ongoing</label>
-                                    <label><input type={"checkbox"} name={"queue"} />Queue</label>
-                                    <label><input type={"checkbox"} name={"done"} />Done</label>
-                                    <label><input type={"checkbox"} name={"abandoned"} />Abandoned</label>
+                                    {statusValues.map(value => <label key={value}><input type={"checkbox"} name={value} />{capitalizeFirstLetter(value)}</label>)}
                                 </div>
                             </div>
                             <div className={"subdropdown"} id={"publish-status-filter-dropdown"}>
@@ -197,10 +224,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     });
                                     setFilters({...filters, publishStatus: publishStatusFilter});
                                 }}>
-                                    <label><input type={"checkbox"} name={"upcoming"} />Upcoming</label>
-                                    <label><input type={"checkbox"} name={"ongoing"} />Ongoing</label>
-                                    <label><input type={"checkbox"} name={"done"} />Done</label>
-                                    <label><input type={"checkbox"} name={"abandoned"} />Abandoned</label>
+                                    {Object.values(publishStatusValues).map(value => <label key={value}><input type={"checkbox"} name={value} />{capitalizeFirstLetter(value)}</label>)}
                                 </div>
                             </div>
                             <div className={"subdropdown"} id={"own-status-filter-dropdown"}>
@@ -213,10 +237,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     });
                                     setFilters({...filters, ownStatus: ownStatusFilter});
                                 }}>
-                                    <label><input type={"checkbox"} name={"unknown"} />Unknown</label>
-                                    <label><input type={"checkbox"} name={"planned"} />Planned</label>
-                                    <label><input type={"checkbox"} name={"ongoing"} />Ongoing</label>
-                                    <label><input type={"checkbox"} name={"owned"} />Owned</label>
+                                    {ownStatusValues.map(value => <label key={value}><input type={"checkbox"} name={value} />{capitalizeFirstLetter(value)}</label>)}
                                 </div>
                             </div>
                         </div>
@@ -240,7 +261,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <img src={item.cover} width={100} alt="Card Cover Image" onError={(e) => e.currentTarget.src = FALLBACK_COVER_SRC}/>
                                 </td>
                                 <td>
-                                    <Link to={"/show/" + item._id}>{item.name}</Link>
+                                    <Link to={`show/` + item._id}>{item.name}</Link>
                                 </td>
                                 {cards.includes("aliases") ?
                                     <td>
@@ -286,7 +307,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span>
                                             <span className='cards-icon'>Status</span>
-                                            {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+                                            {capitalizeFirstLetter(item.status)}
                                         </span>
                                     </td> : <></>
                                 }
@@ -294,7 +315,7 @@ function CardList({ updateListSignal, presetFilters }) {
                                     <td>
                                         <span>
                                             <span className='cards-icon'>Publish Status</span>
-                                            {item.publishStatus.charAt(0).toUpperCase() + item.publishStatus.slice(1)}
+                                            {capitalizeFirstLetter(item.publishStatus)}
                                         </span>
                                     </td> : <></>
                                 }
@@ -303,8 +324,8 @@ function CardList({ updateListSignal, presetFilters }) {
                                         <span>
                                             <span className='cards-icon'>Owning</span>
                                             {item.filmId >= 0 ?
-                                                <Link to={getOwnedFilmUrl(item.filmId)} target={"_blank"}>{`${item.filmId} (${item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)})`}</Link>
-                                                : <>{item.ownStatus.charAt(0).toUpperCase() + item.ownStatus.slice(1)}</>
+                                                <Link to={getOwnedFilmUrl(item.filmId)} target={"_blank"}>{`${item.filmId} (${capitalizeFirstLetter(item.ownStatus)})`}</Link>
+                                                : <>{capitalizeFirstLetter(item.ownStatus)}</>
                                             }
                                         </span>
                                     </td> : <></>
@@ -398,6 +419,7 @@ function CardList({ updateListSignal, presetFilters }) {
                     </tbody>
                 </table>
             </div>
+            <Outlet />
         </>
     )
 }
