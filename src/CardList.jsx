@@ -17,7 +17,7 @@ import {
     statusValues
 } from "../common/constants.js";
 
-const propertySpecifierRegex = /(?:^| )(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|pinned)=("[^"]*"|[^" ]*)(?:$|(?: (?!(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|pinned)=("[^"]*"|[^" ]*)))?)/g;
+const propertySpecifierRegex = /(?:^| )(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|relation|allRelation|pinned)=("[^"]*"|[^" ]*)(?:$|(?: (?!(id|name|alias|series|seriesPart|season|status|timestamp|ownStatus|filmId|timePerUnit|totalTime|started|finished|genre|tag|studio|staff|volumeEstimated|volume|units|publishStatus|broadcast|language|dubLanguage|subLanguage|stream|relation|allRelation|pinned)=("[^"]*"|[^" ]*)))?)/g;
 const propertyMap = {
     id: "_id",
     alias: "aliases",
@@ -26,7 +26,9 @@ const propertyMap = {
     language: "languages",
     dubLanguage: "dubLanguages",
     subLanguage: "subLanguages",
-    stream: "streams"
+    stream: "streams",
+    relation: "relations",
+    allRelation: "allRelations",
 };
 
 function CardList() {
@@ -54,7 +56,6 @@ function CardList() {
                 propertySpecifiers.push([property in propertyMap ? propertyMap[property] : property, new RegExp(specifier.replace(propertySpecifierRegex, "$2").replace(/^"|"$/g, ""), "i")]);
             });
             search = search.replace(propertySpecifierRegex, "");
-
             const searchRegex = new RegExp(search, "i");
             data = data
                 .filter(data => {
@@ -71,14 +72,14 @@ function CardList() {
                                 return false;
                             if (typeof data[property][0] === "string" && !data[property].some(s => specifier.test(s)))
                                 return false;
-                            else if (typeof data[property][0] === "object") {
-                                if ("name" in data[property][0] && !data[property].some(o => specifier.test(o.name)))
-                                    return false;
-                                else if ("link" in data[property][0] && !data[property].some(o => specifier.test(o.link)))
-                                    return false;
-                                else if ("code" in data[property][0] && !data[property].some(o => specifier.test(getLanguageName(o.code))))
-                                    return false;
-                            }
+                        } else if (typeof data[property] === "object") {
+                            if (property === "streams" && !Object.keys(data[property]).some(url => specifier.test(url)))
+                                return false;
+                            if (["languages", "subLanguages", "dubLanguages"].includes(property) && !Object.keys(data[property]).some(code => specifier.test(getLanguageName(code))))
+                                return false;
+                            if (["relations", "allRelations"].includes(property)
+                                && !Object.values(data[property]).some(relations => Object.entries(relations).some(([id, relation]) => specifier.test(id) || specifier.test(relation.name))))
+                                return false;
                         } else if (!specifier.test(data[property])) {
                             return false;
                         }
