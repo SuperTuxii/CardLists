@@ -298,7 +298,7 @@ export async function doSearch(term, type, page = 0) {
             `https://www.anisearch.com/ajax/search/${type}`,
             formData,
             {
-                timeout: 500,
+                timeout: 2000,
                 headers: {
                     "X-Requested-With": "XMLHttpRequest",
                     "Cookie": cookieJar.store.idx["anisearch.com"]["/"].session_database.toString().replace(/^.*(session_database=[^;]*);.*$/, "$1")

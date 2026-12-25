@@ -20,7 +20,7 @@ function AddPopup() {
     const [selectType, setSelectType] = useState(type);
     const [addUrl, setAddUrl] = useState(id ?? "");
     const [recommendations, setRecommendations] = useState({});
-    const [searchData, setSearchData] = useState({});
+    const [searchData, setSearchData] = useState([]);
     const [data, setData] = useState({});
 
     const [status, setStatus] = useState("queue");
@@ -106,7 +106,7 @@ function AddPopup() {
                     });
                 setSearchPage(0);
             } else {
-                setSearchData({});
+                setSearchData([]);
             }
         }, 500);
         return () => clearTimeout(timer);
@@ -156,7 +156,7 @@ function AddPopup() {
                      onBlur={() => document.querySelector("#searchDropdown").style.display = "none"}>
                     <input className="fill" id={"search"} placeholder={"Search"} onChange={e => setSearch(e.target.value)}/>
                     <div id={"searchDropdown"} tabIndex={-1}>
-                        {Object.entries(searchData).map(([title, data]) => (
+                        {searchData.map(data => (
                             <label key={data.i} onClick={(() => {
                                 if (data.i) {
                                     changeAddUrlToIdType(data.i, selectType);
@@ -164,7 +164,7 @@ function AddPopup() {
                                 } else if (data.t.startsWith("<span class=\"dd-more\">")) {
                                     setSearchPage(searchPage+1)
                                 }
-                            })}>{title}</label>
+                            })}>{data.title}</label>
                         ))}
                     </div>
                 </div>
@@ -179,7 +179,15 @@ function AddPopup() {
                     );
                 }}>
                     <h3 id="name" style={Array.isArray(data.name) ? {display: "none"} : {}}>{data.name}</h3>
-                    <select className="fill" style={Array.isArray(data.name) ? {display: "block"} : {}} name={"name"} id={"name"}>
+                    <select name={"name"} id={"name"} className="fill"
+                            style={Array.isArray(data.name) ? {display: "block"} : {}}
+                            onChange={(e) => {
+                                if (!Array.isArray(data.name))
+                                    return;
+                                const seriesElement = document.getElementById("series");
+                                if (!data.series && data.name.includes(seriesElement.value))
+                                    seriesElement.value = e.target.value;
+                            }}>
                         {Array.isArray(data.name) ? data.name.map((name, index) => <option key={index} value={name}>{name}</option>) : <></>}
                     </select>
                     <div className="horizontal">
@@ -189,7 +197,7 @@ function AddPopup() {
                                 <input
                                     className="fill" name={"series"} id={"series"}
                                     type={"text"}
-                                    defaultValue={data.series ?? data.name}
+                                    defaultValue={data.series ?? (Array.isArray(data.name) ? data.name[0] : data.name)}
                                     required
                                 />
                             </div>
@@ -230,7 +238,7 @@ function AddPopup() {
                                     type={"number"}
                                     min={0} max={!data.volumeEstimated ? data.volume : ""} value={timestamp}
                                     onChange={(e) => setTimestamp(Number(e.target.value))}
-                                    disabled={status === "queue" || (status === "done" && data.volumeEstimated)}
+                                    disabled={status === "queue" || (status === "done" && !data.volumeEstimated)}
                                     required
                                 />
                             </div>
@@ -438,8 +446,8 @@ function AddPopup() {
                             ))}
                         </div> : <></>
                     }
-                    <label id={"message"}>{data.fromDB ? "Anime already exists" : ""}</label><br/>
-                    <input type="submit" value="Create Anime" disabled={data.fromDB} id={"submit"} />
+                    <label id={"message"}>{data.fromDB ? "Media already exists" : ""}</label><br/>
+                    <input type="submit" value="Create Media" disabled={data.fromDB} id={"submit"} />
                 </form>
                 {Object.entries(recommendations).map(([, info]) => (
                     <>

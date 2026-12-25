@@ -17,7 +17,7 @@ const corsOptions = {
 const mongoUrl = "mongodb://localhost:27017";
 const mongoClient = new MongoClient(mongoUrl);
 const timeAfterLastUpdateMs = 12 * 60 * 60 * 1000;
-const auditLogMergeMsTime = 12 * 60 * 60 * 1000;
+const auditLogMergeMsTime = 24 * 60 * 60 * 1000;
 const auditLogSchema = {
     "bsonType": "object",
     "required": [

@@ -71,18 +71,17 @@ export async function editAPI(type, id, data) {
 
 export async function searchAPI(term, type, page = 0) {
     const response = await websocketToastIfError(socket.emitWithAck("search", { term: term, type: type, page: page }));
-    return response.r ? Object.fromEntries(response.r.map((data) => {
+    return response.r ? response.r.map((data) => {
         if (data.v.startsWith("<span>")) {
-            return [data.v.replaceAll(/<\/?strong>/g, "").replace(/^<span>(.*)<\/span>.*$/, "$1"), data];
+            data.title = data.v.replaceAll(/<\/?strong>/g, "").replace(/^<span>(.*)<\/span>(.*)$/, "$1 ($2)");
         } else if (data.t.startsWith("<span class=\"dd-more\">") || data.t.startsWith("<span class=\"dd-none\">")) {
-            return [data.t.replace(/^<span class=".*">(.*)<\/span>$/, "$1"), data]
+            data.title = data.t.replace(/^<span class=".*">(.*)<\/span>$/, "$1");
         } else if (data.t.startsWith("<span class=\"dd-all\">")) {
             data.t = "<span class=\"dd-more\">";
-            return ["Show more results (" + page +"/?)", data];
-        } else {
-            return [data.t, data];
+            data.title = "Show more results (" + page +"/?)";
         }
-    })) : undefined;
+        return data;
+    }) : undefined;
 }
 
 export async function getUrlAPI(url) {

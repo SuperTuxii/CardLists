@@ -74,7 +74,7 @@ function EditForm({ type, id, data }) {
                             type={"number"}
                             min={0} max={!data.volumeEstimated ? data.volume : ""} value={timestamp}
                             onChange={(e) => setTimestamp(Number(e.target.value))}
-                            disabled={status === "queue" || (status === "done" && data.volumeEstimated)}
+                            disabled={status === "queue" || (status === "done" && !data.volumeEstimated)}
                             required
                         />
                     </div>
